@@ -1,9 +1,12 @@
-# 🥦 PhulCopy (ফুলকপি)
+<p align="center">
+  <img src="./Phulcopy/playstore.png" alt="PhulCopy Icon" width="120"/>
+</p>
 
-**PhulCopy** is a lightweight, modern clipboard manager for macOS, built with Swift and SwiftUI.
-The name — *PhulCopy (ফুলকপি)* — is a playful twist on the Bangla word for **cauliflower**, reflecting how your clipboard items stay fresh, clustered, and ready to reuse. 🌱
+# PhulCopy (ফুলকপি)
 
----
+**PhulCopy** is a Healthy clipboard manager for macOS.
+
+
 
 ## 🚀 Features
 
@@ -22,7 +25,6 @@ The name — *PhulCopy (ফুলকপি)* — is a playful twist on the Bangl
 * 🔐 **Privacy-First Design**
   All data is stored locally. No tracking, no sync, no cloud.
 
----
 
 ## 🛠 Tech Stack
 
@@ -31,7 +33,6 @@ The name — *PhulCopy (ফুলকপি)* — is a playful twist on the Bangl
 * **Platform:** macOS (with AppKit integration)
 * **Deployment Target:** macOS 12 Monterey+
 
----
 
 ## 📦 Project Structure
 
@@ -48,8 +49,6 @@ PhulCopy/
 ├── *.entitlements                # macOS app sandbox capabilities
 ```
 
----
-
 ## 📦 Build & Run
 
 Clone and open in Xcode:
@@ -62,13 +61,9 @@ open Phulcopy.xcodeproj
 
 Then press `Cmd + R` to build and run.
 
----
-
 ## 📦 Exporting `.app` to `.dmg`
 
 You can create a `.dmg` installer from your compiled `.app` using the open-source tool `create-dmg`.
-
----
 
 ### ✅ Step 1: Install `create-dmg`
 
@@ -114,19 +109,13 @@ Once you have the `.dmg` file, you can:
 * Sign and notarize it (optional, for public release)
 * Upload it to your website, GitHub release, or distribute directly
 
----
-
 ## 🙌 Acknowledgements
 
 * Named after the beloved vegetable — **ফুলকপি** — for no good reason. 🥦
 
----
-
 ## 📸 Screenshots
 
 *(Add your screenshots here when available)*
-
----
 
 ## 📃 License
 
