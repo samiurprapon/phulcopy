@@ -1,0 +1,68 @@
+# Xcode build folders
+build/
+DerivedData/
+
+# Xcode user-specific files
+*.xcuserdatad/
+*.xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# Workspace user settings (can be regenerated)
+*.xcworkspace/xcshareddata/
+
+# Xcode project scheme user data
+*.xcodeproj/xcuserdata/
+
+# Index and logs
+*.pbxuser
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+
+# macOS system files
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Icon must not be ignored, but avoid temp icons or caches
+*.icns
+
+# Swift Package Manager
+.build/
+Packages/
+
+# CocoaPods (if you use it)
+Pods/
+
+# Carthage (if you use it)
+Carthage/Build/
+
+# Fastlane (if you use it)
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output/
+
+# Archives
+*.xcarchive
+
+# Others
+*.swp
+*.lock
+
+# User-specific Xcode settings
+Phulcopy.xcodeproj/xcuserdata/
+Phulcopy.xcodeproj/project.xcworkspace/xcuserdata/
+
+
+# fastlane
+#
+# It is recommended to not store the screenshots in the git repo.
+# Instead, use fastlane to re-generate the screenshots whenever they are needed.
+# For more information about the recommended setup visit:
+# https://docs.fastlane.tools/best-practices/source-control/#source-control
+
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output

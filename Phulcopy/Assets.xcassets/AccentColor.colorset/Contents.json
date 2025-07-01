@@ -1,0 +1,44 @@
+{
+	"colors": [
+		{
+			"appearances": [
+				{
+					"appearance": "luminosity",
+					"value": "light"
+				}
+			],
+			"idiom": "universal",
+			"color": {
+				"color-space": "srgb",
+				"components": {
+					"red": "0.000",
+					"green": "0.000",
+					"blue": "0.000",
+					"alpha": "0.000"
+				}
+			}
+		},
+		{
+			"appearances": [
+				{
+					"appearance": "luminosity",
+					"value": "dark"
+				}
+			],
+			"idiom": "universal",
+			"color": {
+				"color-space": "srgb",
+				"components": {
+					"red": "0.000",
+					"green": "0.000",
+					"blue": "0.000",
+					"alpha": "0.000"
+				}
+			}
+		}
+	],
+	"info": {
+		"author": "Samiur Prapon",
+		"version": 1
+	}
+}
