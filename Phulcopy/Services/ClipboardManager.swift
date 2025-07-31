@@ -108,4 +108,10 @@ class ClipboardManager: ObservableObject {
 			favoriteItems = items
 		}
 	}
+
+	func deleteItem(_ item: ClipboardItem) {
+		clipboardItems.removeAll { $0.id == item.id } // remove from clipboard
+		favoriteItems.removeAll { $0.id == item.id } // remove from favorites
+		saveItems()
+	}
 }
