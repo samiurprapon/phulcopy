@@ -23,7 +23,13 @@ jobs:
       - name: Extract version from tag
         id: version
         run: |
-          VERSION=${GITHUB_REF_NAME#refs/tags/v}
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            VERSION=${GITHUB_REF_NAME#v}
+          else
+            # Fallback for workflow_dispatch: read from Xcode project
+            VERSION=$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' Phulcopy.xcodeproj/project.pbxproj | head -1 | xargs)
+          fi
+          echo "Resolved version: $VERSION"
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "VERSION=$VERSION" >> $GITHUB_ENV
 
@@ -51,6 +57,11 @@ jobs:
       - name: Find and copy built .app
         run: |
           APP_PATH=$(find build/Build/Products/Release -name "Phulcopy.app" -type d | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "Error: Phulcopy.app not found in build output"
+            find build -name "*.app" -type d
+            exit 1
+          fi
           echo "Found app at: $APP_PATH"
           cp -R "$APP_PATH" .
           ls -la Phulcopy.app
@@ -72,18 +83,23 @@ jobs:
           # Save changelog to file
           echo "$CHANGELOG" > changelog.md
 
-          # Also set as output for use in release
-          # Escape newlines for GitHub Actions output
-          CHANGELOG_ESCAPED="${CHANGELOG//$'\n'/%0A}"
-          echo "changelog=$CHANGELOG_ESCAPED" >> $GITHUB_OUTPUT
+          # Set as multiline output using heredoc delimiter
+          echo "changelog<<EOF" >> $GITHUB_OUTPUT
+          echo "$CHANGELOG" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
 
           echo "Changelog generated:"
           cat changelog.md
 
       - name: Create DMG
         run: |
-          create-dmg "Phulcopy.app" .
+          # create-dmg exits non-zero when codesigning fails, but the DMG is still created
+          create-dmg "Phulcopy.app" . || true
           DMG_FILE=$(find . -maxdepth 1 -name "Phulcopy*.dmg" -print -quit)
+          if [ -z "$DMG_FILE" ]; then
+            echo "Error: DMG file was not created"
+            exit 1
+          fi
           echo "Generated DMG: $DMG_FILE"
           mv "$DMG_FILE" "Phulcopy-${VERSION}.dmg"
 
