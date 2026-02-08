@@ -11,6 +11,7 @@ import SwiftUI
 struct ClipboardItemRow: View {
     let item: ClipboardItem
     let index: Int
+    let isActive: Bool
     let onCopy: () -> Void
     let onToggleFavorite: () -> Void
     let onDelete: () -> Void
@@ -20,6 +21,12 @@ struct ClipboardItemRow: View {
     var body: some View {
         Button(action: onCopy) {
             HStack(alignment: .top, spacing: 12) {
+                // Active indicator (left border)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(isActive ? Color.accentColor : Color.clear)
+                    .frame(width: 3)
+                    .frame(maxHeight: .infinity)
+
                 // Index number
                 Text("\(index + 1)")
                     .font(.caption)
@@ -67,10 +74,10 @@ struct ClipboardItemRow: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            // .background(
-            // 	RoundedRectangle(cornerRadius: 6)
-            // 		.fill(isHovered ? Color.accentColor.opacity(0.1) : Color.clear)
-            // )
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(isActive ? Color.accentColor.opacity(0.15) : (isHovered ? Color.accentColor.opacity(0.08) : Color.clear))
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

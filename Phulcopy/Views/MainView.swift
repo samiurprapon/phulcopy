@@ -132,6 +132,7 @@ struct MainView: View {
                         ClipboardItemRow(
                             item: item,
                             index: index,
+                            isActive: clipboardManager.activeItemId == item.id,
                             onCopy: { clipboardManager.copyToClipboard(item) },
                             onToggleFavorite: {
                                 clipboardManager.toggleFavorite(item)
@@ -174,6 +175,7 @@ struct MainView: View {
                         ClipboardItemRow(
                             item: item,
                             index: index,
+                            isActive: clipboardManager.activeItemId == item.id,
                             onCopy: { clipboardManager.copyToClipboard(item) },
                             onToggleFavorite: {
                                 clipboardManager.toggleFavorite(item)
