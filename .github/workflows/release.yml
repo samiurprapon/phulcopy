@@ -82,9 +82,10 @@ jobs:
 
       - name: Create DMG
         run: |
-          create-dmg \
-          "Phulcopy.app" \ 
-          "Phulcopy-${VERSION}.dmg"
+          create-dmg "Phulcopy.app" .
+          DMG_FILE=$(find . -maxdepth 1 -name "Phulcopy*.dmg" -print -quit)
+          echo "Generated DMG: $DMG_FILE"
+          mv "$DMG_FILE" "Phulcopy-${VERSION}.dmg"
 
       - name: List DMG contents
         run: |
