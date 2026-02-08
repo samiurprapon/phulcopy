@@ -224,23 +224,23 @@ struct SettingsView: View {
 			Divider()
 
 			// Danger Zone Section
-			VStack(alignment: .leading, spacing: 16) {
-				Text("Danger Zone")
-					.font(.headline)
-					.foregroundColor(.red)
+			// VStack(alignment: .leading, spacing: 16) {
+			// 	Text("Danger Zone")
+			// 		.font(.headline)
+			// 		.foregroundColor(.red)
 
-				settingRow(
-					title: "Delete All Items",
-					subtitle: "Permanently delete all items from vault",
-					content: AnyView(
-						Button("Delete All") {
-							showingDeleteAllConfirmation = true
-						}
-						.buttonStyle(.bordered)
-						.foregroundColor(.red)
-					)
-				)
-			}
+			// 	settingRow(
+			// 		title: "Delete All Items",
+			// 		subtitle: "Permanently delete all items from vault",
+			// 		content: AnyView(
+			// 			Button("Delete All") {
+			// 				showingDeleteAllConfirmation = true
+			// 			}
+			// 			.buttonStyle(.bordered)
+			// 			.foregroundColor(.red)
+			// 		)
+			// 	)
+			// }
 
 			Spacer(minLength: 20)
 		}
