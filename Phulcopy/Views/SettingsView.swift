@@ -29,9 +29,7 @@ struct SettingsView: View {
 			// Header with back button
 			HStack {
 				Button(action: {
-					withAnimation(.smooth(duration: 0.3)) {
-						showingSettings = false
-					}
+					showingSettings = false
 				}) {
 					HStack(spacing: 4) {
 						Image(systemName: "chevron.left")

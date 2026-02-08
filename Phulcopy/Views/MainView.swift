@@ -16,22 +16,17 @@ struct MainView: View {
     @AppStorage("displayClippings") private var displayClippings: Int = 50
 
     var body: some View {
-        GeometryReader { geometry in
-            HStack(spacing: 0) {
-                // Main clipboard view
+        ZStack {
+            // Main clipboard view
+            if !showingSettings {
                 mainClipboardView
-                    .frame(width: geometry.size.width)
-                    .offset(x: showingSettings ? -geometry.size.width : 0)
-
-                // Settings view
-                SettingsView(showingSettings: $showingSettings)
-                    .frame(width: geometry.size.width)
-                    .offset(x: showingSettings ? -geometry.size.width : 0)
             }
-            .animation(.smooth(duration: 0.3), value: showingSettings)
+
+            // Settings view
+            if showingSettings {
+                SettingsView(showingSettings: $showingSettings)
+            }
         }
-        .frame(width: 400, height: 500)
-        .clipped()
     }
 
     private var mainClipboardView: some View {
@@ -54,9 +49,7 @@ struct MainView: View {
 
                 // Settings button
                 Button(action: {
-                    withAnimation(.smooth(duration: 0.3)) {
-                        showingSettings = true
-                    }
+                    showingSettings = true
                 }) {
                     Image(systemName: "gear")
                         .font(.title3)

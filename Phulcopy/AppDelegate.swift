@@ -21,7 +21,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var popover: NSPopover?
     var clipboardManager = ClipboardManager()
-    
+    var hostingController: NSHostingController<AnyView>?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBar()
     }
@@ -55,15 +56,36 @@ private func setupMenuBar() {
         popover = NSPopover()
         popover?.contentSize = NSSize(width: 400, height: 500)
         popover?.behavior = .transient
-        popover?.contentViewController = NSHostingController(rootView: MainView().environmentObject(clipboardManager))
+        popover?.animates = false
     }
-    
+
+    private func getHostingController() -> NSHostingController<AnyView> {
+        if let existing = hostingController {
+            return existing
+        }
+
+        let mainView = AnyView(
+            MainView()
+                .environmentObject(clipboardManager)
+                .frame(width: 400, height: 500)
+        )
+        let controller = NSHostingController(rootView: mainView)
+        controller.view.frame = NSRect(x: 0, y: 0, width: 400, height: 500)
+        hostingController = controller
+        return controller
+    }
+
     @objc func togglePopover() {
-        if let popover = popover {
-            if popover.isShown {
-                popover.performClose(nil)
-            } else {
-                if let statusButton = statusItem?.button {
+        guard let popover = popover else { return }
+
+        if popover.isShown {
+            popover.performClose(nil)
+        } else {
+            if let statusButton = statusItem?.button {
+                // Defer to next run loop to avoid layout recursion
+                DispatchQueue.main.async { [weak self] in
+                    guard let self = self else { return }
+                    popover.contentViewController = self.getHostingController()
                     popover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
                 }
             }
