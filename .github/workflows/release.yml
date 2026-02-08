@@ -83,14 +83,8 @@ jobs:
       - name: Create DMG
         run: |
           create-dmg \
-            --volname "Phulcopy" \
-            --window-size 600 400 \
-            --icon-size 100 \
-            "Phulcopy-${VERSION}.dmg" \
-            "Phulcopy.app" || \
-          create-dmg \
-            "Phulcopy-${VERSION}.dmg" \
-            "Phulcopy.app"
+          "Phulcopy.app" \ 
+          "Phulcopy-${VERSION}.dmg"
 
       - name: List DMG contents
         run: |
