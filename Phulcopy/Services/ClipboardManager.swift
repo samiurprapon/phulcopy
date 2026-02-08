@@ -10,6 +10,7 @@ import SwiftUI
 class ClipboardManager: ObservableObject {
 	@Published var clipboardItems: [ClipboardItem] = []
 	@Published var favoriteItems: [ClipboardItem] = []
+	@Published var activeItemId: UUID? = nil
 
 	private var lastPasteboardChangeCount: Int = 0
 	private var timer: Timer?
@@ -48,6 +49,9 @@ class ClipboardManager: ObservableObject {
 		let newItem = ClipboardItem(content: content, timestamp: Date())
 		clipboardItems.insert(newItem, at: 0)
 
+		// Mark the new item as active since it's the current clipboard content
+		activeItemId = newItem.id
+
 		// Limit the number of items
 		if clipboardItems.count > rememberClippings {
 			clipboardItems = Array(clipboardItems.prefix(rememberClippings))
@@ -61,6 +65,13 @@ class ClipboardManager: ObservableObject {
 		pasteboard.clearContents()
 		pasteboard.setString(item.content, forType: .string)
 		lastPasteboardChangeCount = pasteboard.changeCount
+		activeItemId = item.id
+		saveItems()
+	}
+
+	func setActiveItem(_ item: ClipboardItem) {
+		activeItemId = item.id
+		saveItems()
 	}
 
 	func toggleFavorite(_ item: ClipboardItem) {
@@ -94,6 +105,12 @@ class ClipboardManager: ObservableObject {
 		if let encoded = try? JSONEncoder().encode(favoriteItems) {
 			UserDefaults.standard.set(encoded, forKey: "favoriteItems")
 		}
+		// Save active item ID
+		if let activeId = activeItemId {
+			UserDefaults.standard.set(activeId.uuidString, forKey: "activeItemId")
+		} else {
+			UserDefaults.standard.removeObject(forKey: "activeItemId")
+		}
 	}
 
 	private func loadSavedItems() {
@@ -107,11 +124,23 @@ class ClipboardManager: ObservableObject {
 		{
 			favoriteItems = items
 		}
+		// Load active item ID
+		if let activeIdString = UserDefaults.standard.string(forKey: "activeItemId"),
+			let activeId = UUID(uuidString: activeIdString)
+		{
+			activeItemId = activeId
+		}
 	}
 
 	func deleteItem(_ item: ClipboardItem) {
 		clipboardItems.removeAll { $0.id == item.id } // remove from clipboard
 		favoriteItems.removeAll { $0.id == item.id } // remove from favorites
+
+		// Clear active item if it was deleted
+		if activeItemId == item.id {
+			activeItemId = nil
+		}
+
 		saveItems()
 	}
 }
