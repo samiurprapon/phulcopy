@@ -21,6 +21,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var statusItem: NSStatusItem?
     var popover: NSPopover?
     var clipboardManager = ClipboardManager()
+    var updateService = UpdateService()
     var hostingController: NSHostingController<AnyView>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -32,15 +33,15 @@ private func setupMenuBar() {
     
     if let statusButton = statusItem?.button {
         if let appIcon = NSImage(named: "Phulcopy") {
-            appIcon.size = NSSize(width: 18, height: 18)
-            
+            appIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
+
             // Create a new image with vertical offset if needed
-            let adjustedIcon = appIcon.imageWithVerticalOffset(-1)
-            
+            let adjustedIcon = appIcon.imageWithVerticalOffset(AppConstants.UI.menuBarIconVerticalOffset)
+
             statusButton.image = adjustedIcon
             statusButton.image?.isTemplate = false
         } else if let defaultIcon = NSApplication.shared.applicationIconImage.copy() as? NSImage {
-            defaultIcon.size = NSSize(width: 18, height: 18)
+            defaultIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
             statusButton.image = defaultIcon
             statusButton.image?.isTemplate = false
         }
@@ -54,7 +55,7 @@ private func setupMenuBar() {
     
     private func setupPopover() {
         popover = NSPopover()
-        popover?.contentSize = NSSize(width: 400, height: 500)
+        popover?.contentSize = AppConstants.UI.popoverSize
         popover?.behavior = .transient
         popover?.animates = false
     }
@@ -67,10 +68,11 @@ private func setupMenuBar() {
         let mainView = AnyView(
             MainView()
                 .environmentObject(clipboardManager)
-                .frame(width: 400, height: 500)
+                .environmentObject(updateService)
+                .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )
         let controller = NSHostingController(rootView: mainView)
-        controller.view.frame = NSRect(x: 0, y: 0, width: 400, height: 500)
+        controller.view.frame = NSRect(x: 0, y: 0, width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         hostingController = controller
         return controller
     }
