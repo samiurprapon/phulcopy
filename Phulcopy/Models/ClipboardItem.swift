@@ -14,8 +14,8 @@ struct ClipboardItem: Identifiable, Codable, Equatable {
 
 	var displayContent: String {
 		let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-		if trimmed.count > 60 {
-			return String(trimmed.prefix(60)) + "..."
+		if trimmed.count > AppConstants.Clipboard.maxDisplayLength {
+			return String(trimmed.prefix(AppConstants.Clipboard.maxDisplayLength)) + "..."
 		}
 		return trimmed
 	}

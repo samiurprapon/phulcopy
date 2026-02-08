@@ -14,7 +14,7 @@ class ClipboardManager: ObservableObject {
 	private var lastPasteboardChangeCount: Int = 0
 	private var timer: Timer?
 
-	@AppStorage("rememberClippings") private var rememberClippings: Int = 100
+	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 
 	init() {
 		startMonitoring()
@@ -22,7 +22,7 @@ class ClipboardManager: ObservableObject {
 	}
 
 	private func startMonitoring() {
-		timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
+		timer = Timer.scheduledTimer(withTimeInterval: AppConstants.Clipboard.pollingInterval, repeats: true) { _ in
 			self.checkClipboard()
 		}
 	}

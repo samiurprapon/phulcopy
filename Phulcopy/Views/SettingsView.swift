@@ -10,18 +10,17 @@ import SwiftUI
 
 struct SettingsView: View {
 	@Binding var showingSettings: Bool
+	@EnvironmentObject var updateService: UpdateService
 
 	// General tab storage
-	@AppStorage("rememberClippings") private var rememberClippings: Int = 100
-	@AppStorage("displayClippings") private var displayClippings: Int = 50
-	@AppStorage("startAtStartup") private var startAtStartup: Bool = true
-	@AppStorage("autoCheckUpdates") private var autoCheckUpdates: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
+	@AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
+	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
 
-	@State private var rememberClippingsNumber: NSNumber = 100
-	@State private var displayClippingsNumber: NSNumber = 50
+	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
+	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
 	@State private var selectedTab = 0
-	@State private var isCheckingForUpdates = false
-	@State private var updateMessage = ""
 	@State private var showUpdateAlert = false
 
 	var body: some View {
@@ -121,8 +120,10 @@ struct SettingsView: View {
 									.multilineTextAlignment(.center)
 									.onChange(of: rememberClippingsNumber) { oldVal, newVal in
 										let val = newVal.intValue
-										if val >= 1 && val <= 1000 {
-											rememberClippings = val
+										if val >= AppConstants.Clipboard.minStorageLimit && val <= AppConstants.Clipboard.maxStorageLimit {
+											DispatchQueue.main.async {
+												rememberClippings = val
+											}
 										}
 									}
 								Text("items")
@@ -142,8 +143,10 @@ struct SettingsView: View {
 									.multilineTextAlignment(.center)
 									.onChange(of: displayClippingsNumber) { oldVal, newVal in
 										let val = newVal.intValue
-										if val >= 1 && val <= 1000 {
-											displayClippings = val
+										if val >= AppConstants.Clipboard.minStorageLimit && val <= AppConstants.Clipboard.maxStorageLimit {
+											DispatchQueue.main.async {
+												displayClippings = val
+											}
 										}
 									}
 								Text("items")
@@ -203,31 +206,44 @@ struct SettingsView: View {
 					.foregroundColor(.primary)
 
 				VStack(alignment: .leading, spacing: 12) {
-					Text("Current Version: 1.0.0")
+					Text("Current Version: \(AppVersion.versionString)")
 						.font(.subheadline)
 						.foregroundColor(.secondary)
 
 					Button(action: checkForUpdates) {
 						HStack {
-							if isCheckingForUpdates {
+							if updateService.isCheckingForUpdates {
 								ProgressView()
 									.scaleEffect(0.8)
 									.frame(width: 16, height: 16)
 							} else {
 								Image(systemName: "arrow.clockwise")
 							}
-							Text(isCheckingForUpdates ? "Checking..." : "Check for Updates")
+							Text(updateService.isCheckingForUpdates ? "Checking..." : "Check for Updates")
 						}
 						.frame(maxWidth: .infinity)
 					}
 					.buttonStyle(.borderedProminent)
-					.disabled(isCheckingForUpdates)
+					.disabled(updateService.isCheckingForUpdates)
 
-					if !updateMessage.isEmpty {
-						Text(updateMessage)
+					if !updateService.updateStatusMessage.isEmpty {
+						Text(updateService.updateStatusMessage)
 							.font(.caption)
-							.foregroundColor(updateMessage.contains("available") ? .green : .secondary)
+							.foregroundColor(updateService.updateAvailable ? .green : .secondary)
 							.padding(.top, 4)
+					}
+
+					// Download progress view
+					if updateService.isDownloadingUpdate {
+						VStack(spacing: 8) {
+							Text("Downloading: \(Int(updateService.downloadProgress * 100))%")
+								.font(.caption)
+								.foregroundColor(.secondary)
+
+							ProgressView(value: updateService.downloadProgress)
+								.progressViewStyle(.linear)
+						}
+						.padding(.top, 8)
 					}
 				}
 				.padding(.vertical, 8)
@@ -236,12 +252,17 @@ struct SettingsView: View {
 			Spacer(minLength: 20)
 		}
 		.alert("Update Available", isPresented: $showUpdateAlert) {
-			Button("Download") {
-				openURL("https://github.com/samiurprapon/Phulcopy/releases/latest")
+			Button("Download and Install") {
+				Task {
+					await updateService.downloadAndInstallUpdate()
+				}
+			}
+			Button("Open in Browser") {
+				updateService.openReleasePage()
 			}
 			Button("Later") {}
 		} message: {
-			Text(updateMessage)
+			Text("A new version \(updateService.latestRelease?.version ?? "") is available!")
 		}
 	}
 
@@ -262,12 +283,12 @@ struct SettingsView: View {
 					)
 
 				VStack(alignment: .leading, spacing: 4) {
-					Text("Phulcopy")
+					Text(AppConstants.appName)
 						.font(.largeTitle)
 						.fontWeight(.bold)
 						.foregroundColor(.primary)
 
-					Text("Healthy clipboard")
+					Text(AppConstants.appTagline)
 						.font(.body)
 						.foregroundColor(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
@@ -276,8 +297,8 @@ struct SettingsView: View {
                         .font(.subheadline)
                         .foregroundColor(.primary)
                         .padding(.top, 4)
-                    
-					Text("© \(String(Calendar.current.component(.year, from: Date()))) Samiur Prapon")
+
+					Text("© \(String(Calendar.current.component(.year, from: Date()))) \(AppConstants.authorName)")
 						.font(.footnote)
 						.foregroundColor(.secondary)
 						.padding(.top, 1)
@@ -299,21 +320,21 @@ struct SettingsView: View {
 						title: "Website",
 						subtitle: "Visit the official website",
 						icon: "globe",
-						url: "https://prapon.io/Phulcopy/"
+						url: AppConstants.URLs.website
 					)
 
 					linkButton(
 						title: "GitHub Repository",
 						subtitle: "View source code and contribute",
 						icon: "chevron.left.slash.chevron.right",
-						url: "https://github.com/samiurprapon/Phulcopy"
+						url: AppConstants.URLs.gitHubRepository
 					)
 
 					linkButton(
 						title: "Report Issues",
 						subtitle: "Found a bug? Let us know",
 						icon: "exclamationmark.triangle",
-						url: "https://github.com/samiurprapon/Phulcopy/issues"
+						url: AppConstants.URLs.gitHubIssues
 					)
 				}
 			}
@@ -384,29 +405,17 @@ struct SettingsView: View {
 	// MARK: - Helper Functions
 
 	private func checkForUpdates() {
-		isCheckingForUpdates = true
-		updateMessage = ""
+		Task {
+			do {
+				try await updateService.checkForUpdates()
 
-		// Simulate update check (replace with actual implementation)
-		DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-			isCheckingForUpdates = false
-
-			// Simulate random result for demo
-			let hasUpdate = Bool.random()
-
-			if hasUpdate {
-				updateMessage = "A new version (1.1.0) is available!"
-				showUpdateAlert = true
-			} else {
-				updateMessage = "You're using the latest version."
+				if updateService.updateAvailable {
+					showUpdateAlert = true
+				}
+			} catch {
+				// Error message is already set in the UpdateService
 			}
 		}
-
-		// TODO: Implement actual update checking logic
-		// This could involve:
-		// 1. Making a network request to your releases API
-		// 2. Comparing version numbers
-		// 3. Showing appropriate UI based on results
 	}
 
 	private func openURL(_ urlString: String) {
