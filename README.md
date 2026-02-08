@@ -6,8 +6,6 @@
 
 **PhulCopy** is a Healthy clipboard manager for macOS.
 
-
-
 ## 🚀 Features
 
 * 📋 **Clipboard History**
@@ -25,14 +23,12 @@
 * 🔐 **Privacy-First Design**
   All data is stored locally. No tracking, no sync, no cloud.
 
-
 ## 🛠 Tech Stack
 
 * **Language:** Swift
 * **UI Framework:** SwiftUI
 * **Platform:** macOS (with AppKit integration)
 * **Deployment Target:** macOS 12 Monterey+
-
 
 ## 📦 Project Structure
 

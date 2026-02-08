@@ -9,7 +9,8 @@ import Foundation
 
 struct AppVersion {
     static var version: String {
-        Bundle.main.infoDictionary?["VersionString"] as? String ?? "0.0.0"
+        // populated from the MARKETING_VERSION build setting
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     }
 
     static var versionString: String {
