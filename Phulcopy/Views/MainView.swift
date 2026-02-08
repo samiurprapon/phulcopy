@@ -11,6 +11,7 @@ import SwiftUI
 
 struct MainView: View {
     @EnvironmentObject var clipboardManager: ClipboardManager
+    @EnvironmentObject var vaultManager: VaultManager
     @State private var selectedTab = 0
     @State private var showingSettings = false
     @AppStorage("displayClippings") private var displayClippings: Int = 50
@@ -65,6 +66,7 @@ struct MainView: View {
             Picker("", selection: $selectedTab) {
                 Text("Clipboard").tag(0)
                 Text("Favorites").tag(1)
+                Text("Vault").tag(2)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)
@@ -75,19 +77,38 @@ struct MainView: View {
             // Content based on selected tab
             if selectedTab == 0 {
                 clipboardTab
-            } else {
+            } else if selectedTab == 1 {
                 favoritesTab
+            } else {
+                vaultTab
             }
 
             Divider()
 
             // Bottom controls
             HStack(spacing: 12) {
-                Button("Clear") {
-                    clipboardManager.clearClipboard()
+                if selectedTab == 2 {
+                    // Vault tab controls
+                    Button(action: {
+                        Task { @MainActor in
+                            vaultManager.lockVault()
+                        }
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "lock.shield.fill")
+                            Text("Lock Vault")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Lock the vault")
+                } else {
+                    // Clipboard and Favorites tabs
+                    Button("Clear") {
+                        clipboardManager.clearClipboard()
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Clear clipboard history (favorites will be preserved)")
                 }
-                .buttonStyle(.bordered)
-                .help("Clear clipboard history (favorites will be preserved)")
 
                 Spacer()
 
@@ -137,7 +158,8 @@ struct MainView: View {
                             onToggleFavorite: {
                                 clipboardManager.toggleFavorite(item)
                             },
-                            onDelete: { clipboardManager.deleteItem(item) }
+                            onDelete: { clipboardManager.deleteItem(item) },
+                            onMoveToVault: { moveToVault(item) }
                         )
                     }
                 }
@@ -180,7 +202,8 @@ struct MainView: View {
                             onToggleFavorite: {
                                 clipboardManager.toggleFavorite(item)
                             },
-                            onDelete: { clipboardManager.deleteItem(item) }
+                            onDelete: { clipboardManager.deleteItem(item) },
+                            onMoveToVault: { moveToVault(item) }
                         )
                     }
                 }
@@ -188,6 +211,16 @@ struct MainView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
         }
+    }
+
+    private var vaultTab: some View {
+        VaultTabView()
+    }
+
+    // MARK: - Helper Functions
+
+    private func moveToVault(_ item: ClipboardItem) {
+        clipboardManager.moveToVault(item)
     }
 }
 

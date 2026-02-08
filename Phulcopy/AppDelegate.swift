@@ -22,37 +22,38 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var popover: NSPopover?
     var clipboardManager = ClipboardManager()
     var updateService = UpdateService()
+    var vaultManager = VaultManager()
     var hostingController: NSHostingController<AnyView>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBar()
     }
-    
-private func setupMenuBar() {
-    statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    
-    if let statusButton = statusItem?.button {
-        if let appIcon = NSImage(named: "Phulcopy") {
-            appIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
 
-            // Create a new image with vertical offset if needed
-            let adjustedIcon = appIcon.imageWithVerticalOffset(AppConstants.UI.menuBarIconVerticalOffset)
+    private func setupMenuBar() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
-            statusButton.image = adjustedIcon
-            statusButton.image?.isTemplate = false
-        } else if let defaultIcon = NSApplication.shared.applicationIconImage.copy() as? NSImage {
-            defaultIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
-            statusButton.image = defaultIcon
-            statusButton.image?.isTemplate = false
+        if let statusButton = statusItem?.button {
+            if let appIcon = NSImage(named: "Phulcopy") {
+                appIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
+
+                // Create a new image with vertical offset if needed
+                let adjustedIcon = appIcon.imageWithVerticalOffset(AppConstants.UI.menuBarIconVerticalOffset)
+
+                statusButton.image = adjustedIcon
+                statusButton.image?.isTemplate = false
+            } else if let defaultIcon = NSApplication.shared.applicationIconImage.copy() as? NSImage {
+                defaultIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
+                statusButton.image = defaultIcon
+                statusButton.image?.isTemplate = false
+            }
+
+            statusButton.action = #selector(togglePopover)
+            statusButton.target = self
         }
-        
-        statusButton.action = #selector(togglePopover)
-        statusButton.target = self
+
+        setupPopover()
     }
-    
-    setupPopover()
-}
-    
+
     private func setupPopover() {
         popover = NSPopover()
         popover?.contentSize = AppConstants.UI.popoverSize
@@ -69,6 +70,7 @@ private func setupMenuBar() {
             MainView()
                 .environmentObject(clipboardManager)
                 .environmentObject(updateService)
+                .environmentObject(vaultManager)
                 .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )
         let controller = NSHostingController(rootView: mainView)

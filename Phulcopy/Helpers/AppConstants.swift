@@ -103,6 +103,16 @@ enum AppConstants {
 		static let aboutIconBackgroundSize: CGFloat = 80
 	}
 
+	// MARK: - Vault Configuration
+
+	struct Vault {
+		/// Default auto-lock timer
+		static let defaultAutoLockTimer: VaultAutoLockTimer = .fiveMinutes
+
+		/// Maximum length of vault content to display
+		static let maxDisplayLength = 60
+	}
+
 	// MARK: - User Defaults Keys
 
 	struct UserDefaultsKeys {
@@ -110,5 +120,27 @@ enum AppConstants {
 		static let displayClippings = "displayClippings"
 		static let startAtStartup = "startAtStartup"
 		static let autoCheckUpdates = "autoCheckUpdates"
+
+		// Vault keys
+		static let vaultRequireBiometric = "vaultRequireBiometric"
+		static let vaultAutoLockTimer = "vaultAutoLockTimer"
+	}
+}
+
+// MARK: - Vault Auto Lock Timer
+
+enum VaultAutoLockTimer: String, CaseIterable, Codable {
+	case immediately = "Immediately"
+	case oneMinute = "1 Minute"
+	case fiveMinutes = "5 Minutes"
+	case never = "Never"
+
+	var timeInterval: TimeInterval {
+		switch self {
+		case .immediately: return 0
+		case .oneMinute: return 60
+		case .fiveMinutes: return 300
+		case .never: return .infinity
+		}
 	}
 }

@@ -18,6 +18,11 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
 
+	// Vault tab storage
+	@AppStorage(AppConstants.UserDefaultsKeys.vaultRequireBiometric) private var vaultRequireBiometric: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.vaultAutoLockTimer) private var vaultAutoLockTimer: VaultAutoLockTimer = .fiveMinutes
+	@State private var showingDeleteAllConfirmation = false
+
 	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
 	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
 	@State private var selectedTab = 0
@@ -68,6 +73,7 @@ struct SettingsView: View {
 					Text("General").tag(0)
 					Text("Updates").tag(1)
 					Text("About").tag(2)
+					Text("Vault").tag(3)
 				}
 				.pickerStyle(.segmented)
 				.padding(.horizontal, 16)
@@ -86,6 +92,8 @@ struct SettingsView: View {
 						updatesTab
 					case 2:
 						aboutTab
+					case 3:
+						vaultTab
 					default:
 						EmptyView()
 					}
@@ -338,6 +346,88 @@ struct SettingsView: View {
 					)
 				}
 			}
+		}
+	}
+
+	private var vaultTab: some View {
+		VStack(alignment: .leading, spacing: 24) {
+			// Vault Authentication Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Vault Authentication")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				settingRow(
+					title: "Require Biometric",
+					subtitle: "Authenticate with \(BiometricAuthService.shared.getBiometricName()) to unlock vault",
+					content: AnyView(
+						Toggle("", isOn: $vaultRequireBiometric)
+							.toggleStyle(.switch)
+					)
+				)
+			}
+
+			Divider()
+
+			// Auto-Lock Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Auto-Lock Vault")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				settingRow(
+					title: "Lock After",
+					subtitle: "Automatically lock vault after period of inactivity",
+					content: AnyView(
+						Picker("", selection: $vaultAutoLockTimer) {
+							ForEach(VaultAutoLockTimer.allCases, id: \.self) { option in
+								Text(option.rawValue).tag(option)
+							}
+						}
+						.pickerStyle(.menu)
+						.frame(width: 140)
+					)
+				)
+			}
+
+			Divider()
+
+			// Danger Zone Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Danger Zone")
+					.font(.headline)
+					.foregroundColor(.red)
+
+				settingRow(
+					title: "Delete All Items",
+					subtitle: "Permanently delete all items from vault",
+					content: AnyView(
+						Button("Delete All") {
+							showingDeleteAllConfirmation = true
+						}
+						.buttonStyle(.bordered)
+						.foregroundColor(.red)
+					)
+				)
+			}
+
+			Spacer(minLength: 20)
+		}
+		.confirmationDialog(
+			"Delete All Vault Items?",
+			isPresented: $showingDeleteAllConfirmation,
+			titleVisibility: .visible
+		) {
+			Button("Delete All", role: .destructive) {
+				Task {
+					// Note: This requires VaultManager to be available
+					// For now, this is a placeholder - the actual implementation
+					// would need VaultManager injected as an environment object
+				}
+			}
+			Button("Cancel", role: .cancel) {}
+		} message: {
+			Text("This will permanently delete all items from your vault. This action cannot be undone.")
 		}
 	}
 

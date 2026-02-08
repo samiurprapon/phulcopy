@@ -15,6 +15,7 @@ struct ClipboardItemRow: View {
     let onCopy: () -> Void
     let onToggleFavorite: () -> Void
     let onDelete: () -> Void
+    let onMoveToVault: () -> Void
 
     @State private var isHovered = false
 
@@ -60,6 +61,16 @@ struct ClipboardItemRow: View {
                     .buttonStyle(.borderless)
                     .opacity(isHovered || item.isFavorite ? 1.0 : 0.3)
                     .help("Toggle favorite")
+
+                    // Move to Vault button
+                    Button(action: onMoveToVault) {
+                        Image(systemName: "lock.shield")
+                            .font(.system(size: 14))
+                            .foregroundColor(.purple)
+                    }
+                    .buttonStyle(.borderless)
+                    .opacity(isHovered ? 1.0 : 0.3)
+                    .help("Move to vault")
 
                     // Delete button
                     Button(action: onDelete) {

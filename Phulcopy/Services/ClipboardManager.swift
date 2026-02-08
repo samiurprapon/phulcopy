@@ -143,4 +143,17 @@ class ClipboardManager: ObservableObject {
 
 		saveItems()
 	}
+
+	func moveToVault(_ item: ClipboardItem) {
+		// Remove from clipboard items
+		clipboardItems.removeAll { $0.id == item.id }
+		favoriteItems.removeAll { $0.id == item.id }
+
+		// Clear active item if needed
+		if activeItemId == item.id {
+			activeItemId = nil
+		}
+
+		saveItems()
+	}
 }
