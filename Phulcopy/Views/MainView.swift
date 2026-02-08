@@ -87,8 +87,8 @@ struct MainView: View {
 
             // Bottom controls
             HStack(spacing: 12) {
-                if selectedTab == 2 {
-                    // Vault tab controls
+                if selectedTab == 2 && vaultManager.isVaultUnlocked {
+                    // Vault tab controls - only show when unlocked
                     Button(action: {
                         Task { @MainActor in
                             vaultManager.lockVault()
@@ -101,7 +101,7 @@ struct MainView: View {
                     }
                     .buttonStyle(.bordered)
                     .help("Lock the vault")
-                } else {
+                } else if selectedTab != 2 {
                     // Clipboard and Favorites tabs
                     Button("Clear") {
                         clipboardManager.clearClipboard()

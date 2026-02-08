@@ -10,8 +10,9 @@ import SwiftUI
 struct VaultTabView: View {
 	@EnvironmentObject var clipboardManager: ClipboardManager
 	@EnvironmentObject var vaultManager: VaultManager
-	@State private var showingLockPrompt = false
 	@State private var showingAddItemSheet = false
+	@State private var showingLockPrompt = false
+	@State private var isAttemptingUnlock = false
 
 	var body: some View {
 		Group {
@@ -39,26 +40,29 @@ struct VaultTabView: View {
 				.font(.title2)
 				.fontWeight(.semibold)
 
-			Text("Authenticate to access your secure vault")
+			Text("Click the button below to unlock your secure vault")
 				.font(.body)
 				.foregroundColor(.secondary)
 				.multilineTextAlignment(.center)
 
-			Button(action: {
-				print("Unlock button clicked")
-				showingLockPrompt = true
-				print("showingLockPrompt set to: \(showingLockPrompt)")
-			}) {
-				HStack {
-					Image(systemName: BiometricAuthService.shared.getBiometricIconName())
-						.font(.title3)
-					Text("Unlock Vault")
-						.fontWeight(.medium)
+			if isAttemptingUnlock {
+				ProgressView()
+					.scaleEffect(0.8)
+			} else {
+				Button(action: {
+					attemptUnlock()
+				}) {
+					HStack {
+						Image(systemName: BiometricAuthService.shared.getBiometricIconName())
+							.font(.title3)
+						Text("Unlock Vault")
+							.fontWeight(.medium)
+					}
+					.frame(maxWidth: .infinity)
 				}
-				.frame(maxWidth: .infinity)
+				.buttonStyle(.borderedProminent)
+				.controlSize(.large)
 			}
-			.buttonStyle(.borderedProminent)
-			.controlSize(.large)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.padding(40)
@@ -128,6 +132,40 @@ struct VaultTabView: View {
 			}
 			.padding(.horizontal, 8)
 			.padding(.vertical, 4)
+		}
+	}
+
+	// MARK: - Helper Methods
+
+	private func attemptUnlock() {
+		guard !isAttemptingUnlock else { return }
+
+		Task {
+			// Check if biometric is required
+			let needsBiometric = vaultManager.requireBiometric
+
+			if needsBiometric {
+				// Show biometric prompt sheet
+				await MainActor.run {
+					showingLockPrompt = true
+				}
+			} else {
+				// Unlock directly without biometric
+				await MainActor.run {
+					isAttemptingUnlock = true
+				}
+
+				do {
+					try await vaultManager.unlockVault()
+					print("Vault unlock successful (no biometric)")
+				} catch {
+					print("Vault unlock failed: \(error)")
+				}
+
+				await MainActor.run {
+					isAttemptingUnlock = false
+				}
+			}
 		}
 	}
 }

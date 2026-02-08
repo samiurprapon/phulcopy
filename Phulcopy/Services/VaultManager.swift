@@ -21,7 +21,7 @@ class VaultManager: ObservableObject {
 
 	// MARK: - Settings
 	@AppStorage(AppConstants.UserDefaultsKeys.vaultRequireBiometric)
-	private var requireBiometric: Bool = true
+	var requireBiometric: Bool = false  // Disabled by default
 
 	@AppStorage(AppConstants.UserDefaultsKeys.vaultAutoLockTimer)
 	private var autoLockTimer: VaultAutoLockTimer = .fiveMinutes

@@ -130,14 +130,14 @@ enum AppConstants {
 // MARK: - Vault Auto Lock Timer
 
 enum VaultAutoLockTimer: String, CaseIterable, Codable {
-	case immediately = "Immediately"
+	case thirtySeconds = "30 Seconds"
 	case oneMinute = "1 Minute"
 	case fiveMinutes = "5 Minutes"
 	case never = "Never"
 
 	var timeInterval: TimeInterval {
 		switch self {
-		case .immediately: return 0
+		case .thirtySeconds: return 30
 		case .oneMinute: return 60
 		case .fiveMinutes: return 300
 		case .never: return .infinity
