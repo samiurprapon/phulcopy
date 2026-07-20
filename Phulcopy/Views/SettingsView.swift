@@ -17,6 +17,7 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 
 	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
 	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
@@ -155,6 +156,24 @@ struct SettingsView: View {
 						)
 					)
 				}
+			}
+
+			Divider()
+
+			// Privacy Settings Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Privacy")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				settingRow(
+					title: "Private Mode",
+					subtitle: "Stop capturing new clipboard copies until turned off",
+					content: AnyView(
+						Toggle("", isOn: $privateMode)
+							.toggleStyle(.switch)
+					)
+				)
 			}
 
 			Divider()

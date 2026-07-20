@@ -110,5 +110,6 @@ enum AppConstants {
 		static let displayClippings = "displayClippings"
 		static let startAtStartup = "startAtStartup"
 		static let autoCheckUpdates = "autoCheckUpdates"
+		static let privateMode = "privateMode"
 	}
 }
