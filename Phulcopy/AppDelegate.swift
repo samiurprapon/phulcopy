@@ -23,36 +23,80 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var clipboardManager = ClipboardManager()
     var updateService = UpdateService()
     var hostingController: NSHostingController<AnyView>?
+    private var baseIcon: NSImage?
+    private var lastPrivateMode: Bool = false
+    private var defaultsObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBar()
+        observePrivateMode()
     }
-    
+
 private func setupMenuBar() {
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-    
+
     if let statusButton = statusItem?.button {
-        if let appIcon = NSImage(named: "Phulcopy") {
-            appIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
-
-            // Create a new image with vertical offset if needed
-            let adjustedIcon = appIcon.imageWithVerticalOffset(AppConstants.UI.menuBarIconVerticalOffset)
-
-            statusButton.image = adjustedIcon
-            statusButton.image?.isTemplate = false
-        } else if let defaultIcon = NSApplication.shared.applicationIconImage.copy() as? NSImage {
-            defaultIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
-            statusButton.image = defaultIcon
-            statusButton.image?.isTemplate = false
-        }
-        
+        baseIcon = makeBaseIcon()
         statusButton.action = #selector(togglePopover)
         statusButton.target = self
+        updateStatusBarIcon()
     }
-    
+
     setupPopover()
 }
-    
+
+    private func makeBaseIcon() -> NSImage? {
+        if let appIcon = NSImage(named: "Phulcopy") {
+            appIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
+            let adjustedIcon = appIcon.imageWithVerticalOffset(AppConstants.UI.menuBarIconVerticalOffset)
+            adjustedIcon.isTemplate = false
+            return adjustedIcon
+        } else if let defaultIcon = NSApplication.shared.applicationIconImage.copy() as? NSImage {
+            defaultIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
+            defaultIcon.isTemplate = false
+            return defaultIcon
+        }
+        return nil
+    }
+
+    private func updateStatusBarIcon() {
+        guard let statusButton = statusItem?.button, let base = baseIcon else { return }
+        let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
+        lastPrivateMode = isPrivate
+        statusButton.image = isPrivate ? applyPrivateModeSlash(to: base) : base
+        statusButton.image?.isTemplate = false
+    }
+
+    private func applyPrivateModeSlash(to image: NSImage) -> NSImage {
+        let size = image.size
+        let slashed = NSImage(size: size)
+        slashed.lockFocus()
+        image.draw(in: NSRect(origin: .zero, size: size))
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: 1, y: 1))
+        path.line(to: NSPoint(x: size.width - 1, y: size.height - 1))
+        path.lineWidth = 2.5
+        path.lineCapStyle = .round
+        NSColor(srgbRed: 0.698, green: 0.227, blue: 0.227, alpha: 1.0).setStroke()
+        path.stroke()
+        slashed.unlockFocus()
+        return slashed
+    }
+
+    private func observePrivateMode() {
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
+            if isPrivate != self.lastPrivateMode {
+                self.updateStatusBarIcon()
+            }
+        }
+    }
+
     private func setupPopover() {
         popover = NSPopover()
         popover?.contentSize = AppConstants.UI.popoverSize
