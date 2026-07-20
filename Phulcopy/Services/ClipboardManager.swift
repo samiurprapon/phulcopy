@@ -16,6 +16,7 @@ class ClipboardManager: ObservableObject {
 	private var timer: Timer?
 
 	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
+	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 
 	init() {
 		startMonitoring()
@@ -41,6 +42,13 @@ class ClipboardManager: ObservableObject {
 	}
 
 	private func addClipboardItem(content: String) {
+		// Private Mode: skip capturing new copies entirely.
+		// (lastPasteboardChangeCount is already advanced in checkClipboard(),
+		//  so this content will not be retro-captured when Private Mode turns OFF.)
+		if privateMode {
+			return
+		}
+
 		// Don't add duplicates
 		if clipboardItems.first?.content == content {
 			return

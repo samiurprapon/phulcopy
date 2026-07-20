@@ -14,6 +14,7 @@ struct MainView: View {
     @State private var selectedTab = 0
     @State private var showingSettings = false
     @AppStorage("displayClippings") private var displayClippings: Int = 50
+    @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 
     var body: some View {
         ZStack {
@@ -46,6 +47,17 @@ struct MainView: View {
                     .fontWeight(.semibold)
 
                 Spacer()
+
+                // Private Mode quick toggle
+                Button {
+                    privateMode.toggle()
+                } label: {
+                    Image(systemName: privateMode ? "eye.slash" : "eye")
+                        .font(.title3)
+                        .foregroundColor(privateMode ? .orange : .secondary)
+                }
+                .buttonStyle(.borderless)
+                .help(privateMode ? "Private Mode is ON — copies are not being captured" : "Private Mode is OFF")
 
                 // Settings button
                 Button(action: {
