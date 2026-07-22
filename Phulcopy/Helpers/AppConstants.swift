@@ -103,6 +103,25 @@ enum AppConstants {
 		static let aboutIconBackgroundSize: CGFloat = 80
 	}
 
+	// MARK: - Password Generator Configuration
+
+	struct Password {
+		/// Minimum password length selectable in the UI
+		static let minLength = 8
+
+		/// Maximum password length selectable in the UI
+		static let maxLength = 64
+
+		/// Default password length on first launch
+		static let defaultLength = 16
+
+		/// Entropy (bits) below this value is considered weak
+		static let weakThreshold: Double = 40.0
+
+		/// Entropy (bits) at or above this value is considered strong
+		static let strongThreshold: Double = 60.0
+	}
+
 	// MARK: - User Defaults Keys
 
 	struct UserDefaultsKeys {
@@ -111,5 +130,13 @@ enum AppConstants {
 		static let startAtStartup = "startAtStartup"
 		static let autoCheckUpdates = "autoCheckUpdates"
 		static let privateMode = "privateMode"
+
+		// Password Generator
+		static let passwordLength = "passwordLength"
+		static let passwordUseLowercase = "passwordUseLowercase"
+		static let passwordUseUppercase = "passwordUseUppercase"
+		static let passwordUseDigits = "passwordUseDigits"
+		static let passwordUseSymbols = "passwordUseSymbols"
+		static let passwordExcludeAmbiguous = "passwordExcludeAmbiguous"
 	}
 }

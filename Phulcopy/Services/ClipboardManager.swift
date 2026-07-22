@@ -77,6 +77,35 @@ class ClipboardManager: ObservableObject {
 		saveItems()
 	}
 
+	/// Copies a generated password to the pasteboard AND saves it to Favorites.
+	/// The pasteboard change is marked as already-seen so the polling monitor
+	/// does NOT re-capture this string into clipboard history.
+	///
+	/// Generated passwords are stored in Favorites only (not in clipboardItems),
+	/// and are saved unconditionally — even when Private Mode is ON — because
+	/// generating + copying is an explicit user action.
+	func copyGeneratedPassword(_ content: String) {
+		let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty else { return }
+
+		// 1) System pasteboard + suppress re-capture (mirrors copyToClipboard).
+		let pasteboard = NSPasteboard.general
+		pasteboard.clearContents()
+		pasteboard.setString(trimmed, forType: .string)
+		lastPasteboardChangeCount = pasteboard.changeCount
+
+		// 2) Save to Favorites, dedup by content so a repeat copy doesn't duplicate.
+		if let existing = favoriteItems.first(where: { $0.content == trimmed }) {
+			activeItemId = existing.id
+		} else {
+			let item = ClipboardItem(content: trimmed, timestamp: Date(), isFavorite: true)
+			favoriteItems.insert(item, at: 0)
+			activeItemId = item.id
+		}
+
+		saveItems()
+	}
+
 	func setActiveItem(_ item: ClipboardItem) {
 		activeItemId = item.id
 		saveItems()
