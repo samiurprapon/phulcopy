@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct PasswordGeneratorView: View {
+	var onCopied: () -> Void
+
 	@EnvironmentObject var clipboardManager: ClipboardManager
 
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordLength) private var length: Int = AppConstants.Password.defaultLength
@@ -16,9 +18,14 @@ struct PasswordGeneratorView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordUseDigits) private var useDigits: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordUseSymbols) private var useSymbols: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordExcludeAmbiguous) private var excludeAmbiguous: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 
 	@State private var password: String = ""
-	@State private var copied: Bool = false
+	@State private var isMasked: Bool = false
+
+	init(onCopied: @escaping () -> Void) {
+		self.onCopied = onCopied
+	}
 
 	private var currentOptions: PasswordOptions {
 		PasswordOptions(
@@ -35,12 +42,19 @@ struct PasswordGeneratorView: View {
 		currentOptions.characterPool.isEmpty
 	}
 
+	private var displayedPassword: String {
+		isMasked ? masked(password) : password
+	}
+
 	var body: some View {
 		ScrollView {
 			content
 				.padding(16)
 		}
-		.onAppear { regenerate() }
+		.onAppear {
+			isMasked = passwordMaskedByDefault
+			regenerate()
+		}
 		.onChange(of: length) { _, _ in regenerate() }
 		.onChange(of: useLowercase) { _, _ in regenerate() }
 		.onChange(of: useUppercase) { _, _ in regenerate() }
@@ -56,7 +70,7 @@ struct PasswordGeneratorView: View {
 			lengthSection
 			charsetToggles
 			emptyPoolHint
-			copyButton
+			regenerateButton
 			Spacer(minLength: 0)
 		}
 	}
@@ -64,7 +78,7 @@ struct PasswordGeneratorView: View {
 	private var readoutSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
 			HStack(alignment: .center, spacing: 12) {
-				Text(password.isEmpty ? "—" : password)
+				Text(displayedPassword.isEmpty ? "—" : displayedPassword)
 					.font(.system(.title3, design: .monospaced))
 					.lineLimit(1)
 					.minimumScaleFactor(0.5)
@@ -72,13 +86,23 @@ struct PasswordGeneratorView: View {
 					.textSelection(.enabled)
 					.foregroundColor(.primary)
 
-				Button(action: regenerate) {
-					Image(systemName: "arrow.clockwise")
+				Button {
+					isMasked.toggle()
+				} label: {
+					Image(systemName: isMasked ? "eye.slash" : "eye")
 						.font(.title3)
 				}
 				.buttonStyle(.borderless)
-				.help("Generate a new password")
-				.disabled(poolIsEmpty)
+				.help(isMasked ? "Reveal password" : "Hide password")
+
+				Button(action: copyPassword) {
+					Image(systemName: "doc.on.doc")
+						.font(.title3)
+				}
+				.buttonStyle(.borderedProminent)
+				.controlSize(.small)
+				.help("Copy and save to Favorites")
+				.disabled(password.isEmpty)
 			}
 
 			strengthMeter
@@ -126,18 +150,18 @@ struct PasswordGeneratorView: View {
 		}
 	}
 
-	private var copyButton: some View {
-		Button(action: copyPassword) {
+	private var regenerateButton: some View {
+		Button(action: regenerate) {
 			Label {
-				Text(copied ? "Copied" : "Copy")
+				Text("Regenerate")
 			} icon: {
-				Image(systemName: copied ? "checkmark" : "doc.on.doc")
+				Image(systemName: "arrow.clockwise")
 			}
 			.frame(maxWidth: .infinity)
 		}
 		.buttonStyle(.borderedProminent)
 		.controlSize(.large)
-		.disabled(password.isEmpty)
+		.disabled(poolIsEmpty)
 	}
 
 	private var strengthMeter: some View {
@@ -157,6 +181,16 @@ struct PasswordGeneratorView: View {
 		}
 	}
 
+	/// Returns the password masked as first-3 + dots + last-3 (all dots when short).
+	private func masked(_ value: String) -> String {
+		guard !value.isEmpty else { return "" }
+		if value.count <= 6 {
+			return String(repeating: "•", count: value.count)
+		}
+		let middle = String(repeating: "•", count: value.count - 6)
+		return "\(value.prefix(3))\(middle)\(value.suffix(3))"
+	}
+
 	private func regenerate() {
 		password = PasswordGeneratorService.generate(options: currentOptions)
 	}
@@ -164,7 +198,6 @@ struct PasswordGeneratorView: View {
 	private func copyPassword() {
 		guard !password.isEmpty else { return }
 		clipboardManager.copyGeneratedPassword(password)
-		copied = true
-		DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+		onCopied()
 	}
 }

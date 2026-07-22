@@ -30,6 +30,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBar()
         observePrivateMode()
+        observeDismissPopover()
     }
 
 private func setupMenuBar() {
@@ -95,6 +96,19 @@ private func setupMenuBar() {
                 self.updateStatusBarIcon()
             }
         }
+    }
+
+    private func observeDismissPopover() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(dismissPopover),
+            name: AppConstants.Notifications.dismissPopover,
+            object: nil
+        )
+    }
+
+    @objc func dismissPopover() {
+        popover?.performClose(nil)
     }
 
     private func setupPopover() {
