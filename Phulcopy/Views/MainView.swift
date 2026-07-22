@@ -76,7 +76,8 @@ struct MainView: View {
             // Tab Picker
             Picker("", selection: $selectedTab) {
                 Text("Clipboard").tag(0)
-                Text("Favorites").tag(1)
+                Text("Generate").tag(1)
+                Text("Favorites").tag(2)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)
@@ -85,10 +86,15 @@ struct MainView: View {
             Divider()
 
             // Content based on selected tab
-            if selectedTab == 0 {
+            switch selectedTab {
+            case 0:
                 clipboardTab
-            } else {
+            case 1:
+                passwordGeneratorTab
+            case 2:
                 favoritesTab
+            default:
+                EmptyView()
             }
 
             Divider()
@@ -200,6 +206,10 @@ struct MainView: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
         }
+    }
+
+    private var passwordGeneratorTab: some View {
+        PasswordGeneratorView()
     }
 }
 
