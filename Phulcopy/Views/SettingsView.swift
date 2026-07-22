@@ -18,6 +18,9 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
+	@AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 
 	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
 	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
@@ -192,6 +195,47 @@ struct SettingsView: View {
 							.toggleStyle(.switch)
 					)
 				)
+			}
+
+			Divider()
+
+			// Password Generator Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Password Generator")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				VStack(spacing: 12) {
+					settingRow(
+						title: "Copied Message",
+						subtitle: "How long the 'Password Copied' message stays on screen",
+						content: AnyView(
+							Stepper(value: $copiedMessageDuration, in: AppConstants.Password.minCopiedMessageDuration...AppConstants.Password.maxCopiedMessageDuration, step: 0.5) {
+								Text("\(copiedMessageDuration, specifier: "%.1f") s")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
+							}
+						)
+					)
+
+					settingRow(
+						title: "Close on Copy",
+						subtitle: "Dismiss the popover automatically after copying a password",
+						content: AnyView(
+							Toggle("", isOn: $closePopoverAfterCopy)
+								.toggleStyle(.switch)
+						)
+					)
+
+					settingRow(
+						title: "Mask by Default",
+						subtitle: "Show passwords as first 3 + ••• + last 3 by default",
+						content: AnyView(
+							Toggle("", isOn: $passwordMaskedByDefault)
+								.toggleStyle(.switch)
+						)
+					)
+				}
 			}
 
 			Spacer(minLength: 20)

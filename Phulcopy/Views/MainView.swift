@@ -15,6 +15,9 @@ struct MainView: View {
     @State private var showingSettings = false
     @AppStorage("displayClippings") private var displayClippings: Int = 50
     @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
+    @AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
+    @AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
+    @State private var showCopiedMessage: Bool = false
 
     var body: some View {
         ZStack {
@@ -26,6 +29,12 @@ struct MainView: View {
             // Settings view
             if showingSettings {
                 SettingsView(showingSettings: $showingSettings)
+            }
+
+            // Full-screen "Password Copied" confirmation
+            if showCopiedMessage {
+                copiedOverlay
+                    .transition(.opacity)
             }
         }
     }
@@ -209,7 +218,34 @@ struct MainView: View {
     }
 
     private var passwordGeneratorTab: some View {
-        PasswordGeneratorView()
+        PasswordGeneratorView(onCopied: handleCopied)
+    }
+
+    private var copiedOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.45)
+            VStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 48))
+                    .foregroundColor(.green)
+                Text("Password Copied")
+                    .font(.headline)
+                    .foregroundColor(.white)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+    }
+
+    private func handleCopied() {
+        let duration = copiedMessageDuration
+        withAnimation { showCopiedMessage = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [closePopoverAfterCopy] in
+            withAnimation { showCopiedMessage = false }
+            if closePopoverAfterCopy {
+                NotificationCenter.default.post(name: AppConstants.Notifications.dismissPopover, object: nil)
+            }
+        }
     }
 }
 

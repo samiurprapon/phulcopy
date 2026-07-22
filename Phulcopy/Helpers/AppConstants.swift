@@ -120,6 +120,22 @@ enum AppConstants {
 
 		/// Entropy (bits) at or above this value is considered strong
 		static let strongThreshold: Double = 60.0
+
+		/// Default duration (seconds) the "Password Copied" overlay stays visible
+		static let defaultCopiedMessageDuration: Double = 1.0
+
+		/// Minimum duration (seconds) for the copied overlay
+		static let minCopiedMessageDuration: Double = 0.5
+
+		/// Maximum duration (seconds) for the copied overlay
+		static let maxCopiedMessageDuration: Double = 5.0
+	}
+
+	// MARK: - Notifications
+
+	struct Notifications {
+		/// Posted to ask AppDelegate to dismiss the popover (e.g. after copying a password)
+		static let dismissPopover = Notification.Name("io.prapon.Phulcopy.dismissPopover")
 	}
 
 	// MARK: - User Defaults Keys
@@ -138,5 +154,8 @@ enum AppConstants {
 		static let passwordUseDigits = "passwordUseDigits"
 		static let passwordUseSymbols = "passwordUseSymbols"
 		static let passwordExcludeAmbiguous = "passwordExcludeAmbiguous"
+		static let copiedMessageDuration = "copiedMessageDuration"
+		static let closePopoverAfterCopy = "closePopoverAfterCopy"
+		static let passwordMaskedByDefault = "passwordMaskedByDefault"
 	}
 }
