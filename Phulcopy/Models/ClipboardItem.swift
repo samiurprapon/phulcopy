@@ -20,9 +20,15 @@ struct ClipboardItem: Identifiable, Codable, Equatable {
 		return trimmed
 	}
 
-	var timeAgo: String {
+	/// Shared formatter — `RelativeDateTimeFormatter` is expensive to construct
+	/// and thread-safe for formatting, so one instance serves every row render.
+	private static let relativeFormatter: RelativeDateTimeFormatter = {
 		let formatter = RelativeDateTimeFormatter()
 		formatter.unitsStyle = .abbreviated
-		return formatter.localizedString(for: timestamp, relativeTo: Date())
+		return formatter
+	}()
+
+	var timeAgo: String {
+		Self.relativeFormatter.localizedString(for: timestamp, relativeTo: Date())
 	}
 }
