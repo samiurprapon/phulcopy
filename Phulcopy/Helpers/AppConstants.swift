@@ -11,13 +11,13 @@ enum AppConstants {
 	// MARK: - App Information
 
 	static let appName = "Phulcopy"
-	static let appBundleIdentifier = "io.prapon.Phulcopy"
+	static let appBundleIdentifier = "dev.prapon.Phulcopy"
 	static let appTagline = "Healthy clipboard"
 
 	// MARK: - Author Information
 
 	static let authorName = "Samiur Prapon"
-	static let authorWebsite = "prapon.io"
+	static let authorWebsite = "prapon.dev"
 
 	// MARK: - GitHub Configuration
 
@@ -141,16 +141,16 @@ enum AppConstants {
 
 	struct Notifications {
 		/// Posted to ask AppDelegate to dismiss the popover (e.g. after copying a password)
-		static let dismissPopover = Notification.Name("io.prapon.Phulcopy.dismissPopover")
+		static let dismissPopover = Notification.Name("dev.prapon.Phulcopy.dismissPopover")
 
 		/// Posted by AppDelegate when the popover shows or closes.
 		/// userInfo[popoverVisibleUserInfoKey] = Bool.
-		static let popoverVisibilityChanged = Notification.Name("io.prapon.Phulcopy.popoverVisibilityChanged")
+		static let popoverVisibilityChanged = Notification.Name("dev.prapon.Phulcopy.popoverVisibilityChanged")
 		static let popoverVisibleUserInfoKey = "visible"
 
 		/// Posted when Private Mode is toggled on/off.
 		/// userInfo[privateModeUserInfoKey] = Bool.
-		static let privateModeChanged = Notification.Name("io.prapon.Phulcopy.privateModeChanged")
+		static let privateModeChanged = Notification.Name("dev.prapon.Phulcopy.privateModeChanged")
 		static let privateModeUserInfoKey = "enabled"
 	}
 
