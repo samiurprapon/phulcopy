@@ -118,7 +118,7 @@ struct SettingsView: View {
 					settingRow(
 						title: "Remember",
 						subtitle: "Number of clipboard items to store",
-						content: AnyView(
+						content:
 							HStack {
 								TextField("", value: $rememberClippingsNumber, formatter: numberFormatter)
 									.frame(width: 60)
@@ -135,13 +135,12 @@ struct SettingsView: View {
 								Text("items")
 									.foregroundColor(.secondary)
 							}
-						)
 					)
 
 					settingRow(
 						title: "Display",
 						subtitle: "Number of items shown in the menu",
-						content: AnyView(
+						content:
 							HStack {
 								TextField("", value: $displayClippingsNumber, formatter: numberFormatter)
 									.frame(width: 60)
@@ -158,7 +157,6 @@ struct SettingsView: View {
 								Text("items")
 									.foregroundColor(.secondary)
 							}
-						)
 					)
 				}
 			}
@@ -174,10 +172,9 @@ struct SettingsView: View {
 				settingRow(
 					title: "Private Mode",
 					subtitle: "Stop capturing new clipboard copies until turned off",
-					content: AnyView(
+					content:
 						Toggle("", isOn: $privateMode)
 							.toggleStyle(.switch)
-					)
 				)
 			}
 
@@ -192,10 +189,9 @@ struct SettingsView: View {
 				settingRow(
 					title: "Launch at Login",
 					subtitle: "Start Phulcopy automatically when you log in",
-					content: AnyView(
+					content:
 						Toggle("", isOn: $startAtStartup)
 							.toggleStyle(.switch)
-					)
 				)
 			}
 
@@ -211,52 +207,47 @@ struct SettingsView: View {
 					settingRow(
 						title: "Copied Message",
 						subtitle: "How long the 'Password Copied' message stays on screen",
-						content: AnyView(
+						content:
 							Stepper(value: $copiedMessageDuration, in: AppConstants.Password.minCopiedMessageDuration...AppConstants.Password.maxCopiedMessageDuration, step: 0.5) {
 								Text("\(copiedMessageDuration, specifier: "%.1f") s")
 									.monospacedDigit()
 									.frame(width: 56, alignment: .trailing)
 							}
-						)
 					)
 
 					settingRow(
 						title: "Close on Copy",
 						subtitle: "Dismiss the popover automatically after copying a password",
-						content: AnyView(
+						content:
 							Toggle("", isOn: $closePopoverAfterCopy)
 								.toggleStyle(.switch)
-						)
 					)
 
 					settingRow(
 						title: "Mask by Default",
 						subtitle: "Show passwords as first 3 + ••• + last 3 by default",
-						content: AnyView(
+						content:
 							Toggle("", isOn: $passwordMaskedByDefault)
 								.toggleStyle(.switch)
-						)
 					)
 
 					settingRow(
 						title: "Auto-Regenerate",
 						subtitle: "Automatically generate a new password on a timer",
-						content: AnyView(
+						content:
 							Toggle("", isOn: $autoRegenerateEnabled)
 								.toggleStyle(.switch)
-						)
 					)
 
 					settingRow(
 						title: "Interval",
 						subtitle: "Seconds between automatic regenerations",
-						content: AnyView(
+						content:
 							Stepper(value: $autoRegenerateInterval, in: AppConstants.Password.minAutoRegenInterval...AppConstants.Password.maxAutoRegenInterval, step: 1.0) {
 								Text("\(autoRegenerateInterval, specifier: "%.0f") s")
 									.monospacedDigit()
 									.frame(width: 56, alignment: .trailing)
 							}
-						)
 					)
 				}
 			}
@@ -276,10 +267,9 @@ struct SettingsView: View {
 				settingRow(
 					title: "Automatic Updates",
 					subtitle: "Check for updates automatically on startup",
-					content: AnyView(
+					content:
 						Toggle("", isOn: $autoCheckUpdates)
 							.toggleStyle(.switch)
-					)
 				)
 			}
 
@@ -428,7 +418,7 @@ struct SettingsView: View {
 	}
 
 	@ViewBuilder
-	private func settingRow(title: String, subtitle: String, content: AnyView) -> some View {
+	private func settingRow<Content: View>(title: String, subtitle: String, content: Content) -> some View {
 		HStack(alignment: .center, spacing: 16) {
 			VStack(alignment: .leading, spacing: 2) {
 				Text(title)
