@@ -19,9 +19,13 @@ struct PasswordGeneratorView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordUseSymbols) private var useSymbols: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordExcludeAmbiguous) private var excludeAmbiguous: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
 
 	@State private var password: String = ""
 	@State private var isMasked: Bool = false
+	@State private var autoRegenProgress: Double = 1.0
+	@State private var autoRegenToken: Int = 0
 
 	init(onCopied: @escaping () -> Void) {
 		self.onCopied = onCopied
@@ -61,6 +65,17 @@ struct PasswordGeneratorView: View {
 		.onChange(of: useDigits) { _, _ in regenerate() }
 		.onChange(of: useSymbols) { _, _ in regenerate() }
 		.onChange(of: excludeAmbiguous) { _, _ in regenerate() }
+		.onChange(of: autoRegenerateEnabled) { _, enabled in
+			if enabled {
+				armAutoRegen()
+			} else {
+				autoRegenToken += 1
+				autoRegenProgress = 0.0
+			}
+		}
+		.onChange(of: autoRegenerateInterval) { _, _ in
+			if autoRegenerateEnabled { armAutoRegen() }
+		}
 	}
 
 	@ViewBuilder
@@ -131,14 +146,23 @@ struct PasswordGeneratorView: View {
 	}
 
 	private var charsetToggles: some View {
-		VStack(alignment: .leading, spacing: 4) {
-			Toggle("Lowercase (a-z)", isOn: $useLowercase)
-			Toggle("Uppercase (A-Z)", isOn: $useUppercase)
-			Toggle("Digits (0-9)", isOn: $useDigits)
-			Toggle("Symbols (!@#$)", isOn: $useSymbols)
-			Toggle("Exclude Ambiguous", isOn: $excludeAmbiguous)
+		LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+			toggleRow("Lowercase (a-z)", isOn: $useLowercase)
+			toggleRow("Uppercase (A-Z)", isOn: $useUppercase)
+			toggleRow("Digits (0-9)", isOn: $useDigits)
+			toggleRow("Symbols (!@#$)", isOn: $useSymbols)
+			toggleRow("Exclude Ambiguous", isOn: $excludeAmbiguous)
 		}
 		.toggleStyle(.switch)
+	}
+
+	/// Label on the leading edge, switch knob flush to the trailing edge.
+	private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
+		HStack {
+			Text(title)
+			Spacer()
+			Toggle("", isOn: isOn).labelsHidden()
+		}
 	}
 
 	@ViewBuilder
@@ -152,16 +176,35 @@ struct PasswordGeneratorView: View {
 
 	private var regenerateButton: some View {
 		Button(action: regenerate) {
-			Label {
-				Text("Regenerate")
-			} icon: {
-				Image(systemName: "arrow.clockwise")
+			GeometryReader { geo in
+				ZStack(alignment: .leading) {
+					// Track (elapsed region)
+					RoundedRectangle(cornerRadius: 8)
+						.fill(Color.accentColor.opacity(0.3))
+					// Remaining-time fill (depletes 100% → 0%)
+					RoundedRectangle(cornerRadius: 8)
+						.fill(Color.accentColor)
+						.frame(width: geo.size.width * effectiveProgress)
+					// Label
+					Label {
+						Text("Regenerate")
+					} icon: {
+						Image(systemName: "arrow.clockwise")
+					}
+					.font(.headline)
+					.foregroundColor(.white)
+					.frame(maxWidth: .infinity)
+				}
 			}
-			.frame(maxWidth: .infinity)
+			.frame(height: 38)
 		}
-		.buttonStyle(.borderedProminent)
-		.controlSize(.large)
+		.buttonStyle(.plain)
 		.disabled(poolIsEmpty)
+	}
+
+	/// Full fill when auto-regenerate is off; depleting fill when on.
+	private var effectiveProgress: Double {
+		autoRegenerateEnabled ? autoRegenProgress : 1.0
 	}
 
 	private var strengthMeter: some View {
@@ -193,6 +236,30 @@ struct PasswordGeneratorView: View {
 
 	private func regenerate() {
 		password = PasswordGeneratorService.generate(options: currentOptions)
+		armAutoRegen()
+	}
+
+	/// Arms (or re-arms) the auto-regenerate cycle: resets the bar to full,
+	/// animates it down to empty over the interval, and schedules a regenerate
+	/// when it reaches zero. Stale cycles self-invalidate via `autoRegenToken`.
+	private func armAutoRegen() {
+		guard autoRegenerateEnabled, !poolIsEmpty else { return }
+
+		autoRegenProgress = 1.0
+		let interval = autoRegenerateInterval
+
+		DispatchQueue.main.async {
+			withAnimation(.linear(duration: interval)) {
+				autoRegenProgress = 0.0
+			}
+		}
+
+		autoRegenToken += 1
+		let token = autoRegenToken
+		DispatchQueue.main.asyncAfter(deadline: .now() + interval) {
+			guard token == autoRegenToken else { return }
+			regenerate()
+		}
 	}
 
 	private func copyPassword() {

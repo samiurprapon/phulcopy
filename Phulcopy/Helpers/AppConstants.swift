@@ -129,6 +129,15 @@ enum AppConstants {
 
 		/// Maximum duration (seconds) for the copied overlay
 		static let maxCopiedMessageDuration: Double = 5.0
+
+		/// Default interval (seconds) for automatic password regeneration
+		static let defaultAutoRegenInterval: Double = 30.0
+
+		/// Minimum interval (seconds) for automatic regeneration
+		static let minAutoRegenInterval: Double = 10.0
+
+		/// Maximum interval (seconds) for automatic regeneration
+		static let maxAutoRegenInterval: Double = 60.0
 	}
 
 	// MARK: - Notifications
@@ -157,5 +166,7 @@ enum AppConstants {
 		static let copiedMessageDuration = "copiedMessageDuration"
 		static let closePopoverAfterCopy = "closePopoverAfterCopy"
 		static let passwordMaskedByDefault = "passwordMaskedByDefault"
+		static let autoRegenerateEnabled = "autoRegenerateEnabled"
+		static let autoRegenerateInterval = "autoRegenerateInterval"
 	}
 }
