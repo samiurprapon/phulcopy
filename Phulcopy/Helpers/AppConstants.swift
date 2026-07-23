@@ -52,9 +52,6 @@ enum AppConstants {
 	// MARK: - Update Configuration
 
 	struct Update {
-		/// Minimum interval between update checks (in seconds)
-		static let checkInterval: TimeInterval = 3600 // 1 hour
-
 		/// Timeout for network requests (in seconds)
 		static let networkTimeout: TimeInterval = 30
 

@@ -38,8 +38,8 @@ final class ClipboardManager {
 
 	private func startMonitoring() {
 		guard timer == nil else { return }
-		timer = Timer.scheduledTimer(withTimeInterval: AppConstants.Clipboard.pollingInterval, repeats: true) { _ in
-			self.checkClipboard()
+		timer = Timer.scheduledTimer(withTimeInterval: AppConstants.Clipboard.pollingInterval, repeats: true) { [weak self] _ in
+			self?.checkClipboard()
 		}
 	}
 
