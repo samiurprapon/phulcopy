@@ -20,6 +20,11 @@ class ClipboardManager: ObservableObject {
 	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 
+	/// Shared coders — allocated once. All encode/decode happens on the main
+	/// thread (timer + UI actions), so sharing a single instance is safe.
+	private static let encoder = JSONEncoder()
+	private static let decoder = JSONDecoder()
+
 	init() {
 		loadSavedItems()
 		lastPrivateMode = privateMode
@@ -98,7 +103,7 @@ class ClipboardManager: ObservableObject {
 			clipboardItems = Array(clipboardItems.prefix(rememberClippings))
 		}
 
-		saveItems()
+		persistItems()
 	}
 
 	func copyToClipboard(_ item: ClipboardItem) {
@@ -107,7 +112,7 @@ class ClipboardManager: ObservableObject {
 		pasteboard.setString(item.content, forType: .string)
 		lastPasteboardChangeCount = pasteboard.changeCount
 		activeItemId = item.id
-		saveItems()
+		persistActiveItemId()
 	}
 
 	/// Copies a generated password to the pasteboard AND saves it to Favorites.
@@ -128,20 +133,22 @@ class ClipboardManager: ObservableObject {
 		lastPasteboardChangeCount = pasteboard.changeCount
 
 		// 2) Save to Favorites, dedup by content so a repeat copy doesn't duplicate.
+		var didInsert = false
 		if let existing = favoriteItems.first(where: { $0.content == trimmed }) {
 			activeItemId = existing.id
 		} else {
 			let item = ClipboardItem(content: trimmed, timestamp: Date(), isFavorite: true)
 			favoriteItems.insert(item, at: 0)
 			activeItemId = item.id
+			didInsert = true
 		}
 
-		saveItems()
+		if didInsert { persistItems() } else { persistActiveItemId() }
 	}
 
 	func setActiveItem(_ item: ClipboardItem) {
 		activeItemId = item.id
-		saveItems()
+		persistActiveItemId()
 	}
 
 	func toggleFavorite(_ item: ClipboardItem) {
@@ -160,22 +167,27 @@ class ClipboardManager: ObservableObject {
 			}
 		}
 
-		saveItems()
+		persistItems()
 	}
 
 	func clearClipboard() {
 		clipboardItems.removeAll()
-		saveItems()
+		persistItems()
 	}
 
-	private func saveItems() {
-		if let encoded = try? JSONEncoder().encode(clipboardItems) {
+	/// Full persist: encodes both arrays AND the active id. Use when the arrays mutated.
+	private func persistItems() {
+		if let encoded = try? Self.encoder.encode(clipboardItems) {
 			UserDefaults.standard.set(encoded, forKey: "clipboardItems")
 		}
-		if let encoded = try? JSONEncoder().encode(favoriteItems) {
+		if let encoded = try? Self.encoder.encode(favoriteItems) {
 			UserDefaults.standard.set(encoded, forKey: "favoriteItems")
 		}
-		// Save active item ID
+		persistActiveItemId()
+	}
+
+	/// Cheap persist: writes only the active id. Use when only the highlighted row changed.
+	private func persistActiveItemId() {
 		if let activeId = activeItemId {
 			UserDefaults.standard.set(activeId.uuidString, forKey: "activeItemId")
 		} else {
@@ -185,12 +197,12 @@ class ClipboardManager: ObservableObject {
 
 	private func loadSavedItems() {
 		if let data = UserDefaults.standard.data(forKey: "clipboardItems"),
-			let items = try? JSONDecoder().decode([ClipboardItem].self, from: data)
+			let items = try? Self.decoder.decode([ClipboardItem].self, from: data)
 		{
 			clipboardItems = items
 		}
 		if let data = UserDefaults.standard.data(forKey: "favoriteItems"),
-			let items = try? JSONDecoder().decode([ClipboardItem].self, from: data)
+			let items = try? Self.decoder.decode([ClipboardItem].self, from: data)
 		{
 			favoriteItems = items
 		}
@@ -211,6 +223,6 @@ class ClipboardManager: ObservableObject {
 			activeItemId = nil
 		}
 
-		saveItems()
+		persistItems()
 	}
 }
