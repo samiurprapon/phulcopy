@@ -20,13 +20,6 @@ class UpdateService: ObservableObject {
     @Published var downloadedFilePath: String?
     @Published var updateStatusMessage: String = ""
 
-    // MARK: - Configuration
-
-    // MARK: - Caching
-
-    private var lastCheckDate: Date?
-    private let checkInterval = AppConstants.Update.checkInterval
-
     // MARK: - Initialization
 
     init() {
@@ -50,7 +43,6 @@ class UpdateService: ObservableObject {
             await MainActor.run {
                 self.latestRelease = release
                 self.updateAvailable = release.isNewerThan(currentVersion)
-                self.lastCheckDate = Date()
                 self.isCheckingForUpdates = false
 
                 if updateAvailable {
@@ -155,16 +147,6 @@ class UpdateService: ObservableObject {
                 self.updateStatusMessage = "Update failed: \(getUserFriendlyErrorMessage(for: error))"
             }
         }
-    }
-
-    /// Check if should automatically check for updates
-    func shouldAutoCheck() -> Bool {
-        guard let lastCheck = lastCheckDate else {
-            return true
-        }
-
-        let timeSinceLastCheck = Date().timeIntervalSince(lastCheck)
-        return timeSinceLastCheck >= checkInterval
     }
 
     /// Open the release page in browser
