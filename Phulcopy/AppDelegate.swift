@@ -17,7 +17,7 @@ private extension NSImage {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var statusItem: NSStatusItem?
     var popover: NSPopover?
     var clipboardManager = ClipboardManager()
@@ -94,6 +94,11 @@ private func setupMenuBar() {
             let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
             if isPrivate != self.lastPrivateMode {
                 self.updateStatusBarIcon()
+                NotificationCenter.default.post(
+                    name: AppConstants.Notifications.privateModeChanged,
+                    object: nil,
+                    userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
+                )
             }
         }
     }
@@ -116,6 +121,25 @@ private func setupMenuBar() {
         popover?.contentSize = AppConstants.UI.popoverSize
         popover?.behavior = .transient
         popover?.animates = false
+        popover?.delegate = self
+    }
+
+    // MARK: - NSPopoverDelegate
+
+    func popoverDidShow(_ notification: Notification) {
+        postPopoverVisibility(true)
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        postPopoverVisibility(false)
+    }
+
+    private func postPopoverVisibility(_ visible: Bool) {
+        NotificationCenter.default.post(
+            name: AppConstants.Notifications.popoverVisibilityChanged,
+            object: nil,
+            userInfo: [AppConstants.Notifications.popoverVisibleUserInfoKey: visible]
+        )
     }
 
     private func getHostingController() -> NSHostingController<AnyView> {

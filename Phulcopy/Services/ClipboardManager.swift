@@ -14,18 +14,51 @@ class ClipboardManager: ObservableObject {
 
 	private var lastPasteboardChangeCount: Int = 0
 	private var timer: Timer?
+	private var lastPrivateMode: Bool = false
+	private var privateModeObserver: NSObjectProtocol?
 
 	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 
 	init() {
-		startMonitoring()
 		loadSavedItems()
+		lastPrivateMode = privateMode
+		if !privateMode {
+			startMonitoring()
+		}
+		observePrivateMode()
 	}
 
 	private func startMonitoring() {
+		guard timer == nil else { return }
 		timer = Timer.scheduledTimer(withTimeInterval: AppConstants.Clipboard.pollingInterval, repeats: true) { _ in
 			self.checkClipboard()
+		}
+	}
+
+	/// Stops the clipboard polling timer (e.g. while Private Mode is on).
+	private func pauseMonitoring() {
+		timer?.invalidate()
+		timer = nil
+	}
+
+	/// Pauses/resumes polling in response to Private Mode toggling. On resume the
+	/// pasteboard `changeCount` baseline is reset to the current value so anything
+	/// copied during Private Mode is never retro-captured.
+	private func observePrivateMode() {
+		privateModeObserver = NotificationCenter.default.addObserver(
+			forName: AppConstants.Notifications.privateModeChanged,
+			object: nil,
+			queue: .main
+		) { [weak self] note in
+			guard let self,
+			      let enabled = note.userInfo?[AppConstants.Notifications.privateModeUserInfoKey] as? Bool else { return }
+			if enabled {
+				self.pauseMonitoring()
+			} else {
+				self.lastPasteboardChangeCount = NSPasteboard.general.changeCount
+				self.startMonitoring()
+			}
 		}
 	}
 

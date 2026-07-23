@@ -26,6 +26,7 @@ struct PasswordGeneratorView: View {
 	@State private var isMasked: Bool = false
 	@State private var autoRegenProgress: Double = 1.0
 	@State private var autoRegenToken: Int = 0
+	@State private var isPopoverVisible: Bool = true
 
 	init(onCopied: @escaping () -> Void) {
 		self.onCopied = onCopied
@@ -57,7 +58,19 @@ struct PasswordGeneratorView: View {
 		}
 		.onAppear {
 			isMasked = passwordMaskedByDefault
+			isPopoverVisible = true
 			regenerate()
+		}
+		.onDisappear {
+			disarmAutoRegen()
+		}
+		.onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
+			isPopoverVisible = (note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool) ?? false
+			if isPopoverVisible {
+				armAutoRegen()
+			} else {
+				disarmAutoRegen()
+			}
 		}
 		.onChange(of: length) { _, _ in regenerate() }
 		.onChange(of: useLowercase) { _, _ in regenerate() }
@@ -69,8 +82,7 @@ struct PasswordGeneratorView: View {
 			if enabled {
 				armAutoRegen()
 			} else {
-				autoRegenToken += 1
-				autoRegenProgress = 0.0
+				disarmAutoRegen()
 			}
 		}
 		.onChange(of: autoRegenerateInterval) { _, _ in
@@ -208,8 +220,9 @@ struct PasswordGeneratorView: View {
 	}
 
 	private var strengthMeter: some View {
-		let strength = PasswordGeneratorService.strength(for: currentOptions)
-		let bits = PasswordGeneratorService.entropyBits(for: currentOptions)
+		let options = currentOptions
+		let strength = PasswordGeneratorService.strength(for: options)
+		let bits = PasswordGeneratorService.entropyBits(for: options)
 		return HStack(spacing: 8) {
 			ProgressView(value: min(bits, 100.0), total: 100.0)
 				.tint(strength.color)
@@ -243,7 +256,7 @@ struct PasswordGeneratorView: View {
 	/// animates it down to empty over the interval, and schedules a regenerate
 	/// when it reaches zero. Stale cycles self-invalidate via `autoRegenToken`.
 	private func armAutoRegen() {
-		guard autoRegenerateEnabled, !poolIsEmpty else { return }
+		guard autoRegenerateEnabled, !poolIsEmpty, isPopoverVisible else { return }
 
 		autoRegenProgress = 1.0
 		let interval = autoRegenerateInterval
@@ -260,6 +273,13 @@ struct PasswordGeneratorView: View {
 			guard token == autoRegenToken else { return }
 			regenerate()
 		}
+	}
+
+	/// Invalidates any pending auto-regenerate cycle (stale-token guard in the
+	/// queued closure stops it from firing). Called when the popover closes or
+	/// the Generate tab is left, so passwords are not regenerated in the background.
+	private func disarmAutoRegen() {
+		autoRegenToken += 1
 	}
 
 	private func copyPassword() {
