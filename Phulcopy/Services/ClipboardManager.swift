@@ -6,24 +6,26 @@
 //
 
 import SwiftUI
+import Observation
 
-class ClipboardManager: ObservableObject {
-	@Published var clipboardItems: [ClipboardItem] = []
-	@Published var favoriteItems: [ClipboardItem] = []
-	@Published var activeItemId: UUID? = nil
+@Observable
+final class ClipboardManager {
+	var clipboardItems: [ClipboardItem] = []
+	var favoriteItems: [ClipboardItem] = []
+	var activeItemId: UUID? = nil
 
-	private var lastPasteboardChangeCount: Int = 0
-	private var timer: Timer?
-	private var lastPrivateMode: Bool = false
-	private var privateModeObserver: NSObjectProtocol?
+	@ObservationIgnored private var lastPasteboardChangeCount: Int = 0
+	@ObservationIgnored private var timer: Timer?
+	@ObservationIgnored private var lastPrivateMode: Bool = false
+	@ObservationIgnored private var privateModeObserver: NSObjectProtocol?
 
-	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
-	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
+	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
+	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 
 	/// Shared coders — allocated once. All encode/decode happens on the main
 	/// thread (timer + UI actions), so sharing a single instance is safe.
-	private static let encoder = JSONEncoder()
-	private static let decoder = JSONDecoder()
+	@ObservationIgnored private static let encoder = JSONEncoder()
+	@ObservationIgnored private static let decoder = JSONDecoder()
 
 	init() {
 		loadSavedItems()

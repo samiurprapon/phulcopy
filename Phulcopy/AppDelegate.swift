@@ -152,7 +152,7 @@ private func setupMenuBar() {
         // superclass so SwiftUI diffs real types instead of an erased root.
         let controller = NSHostingController(
             rootView: MainView()
-                .environmentObject(clipboardManager)
+                .environment(clipboardManager)
                 .environmentObject(updateService)
                 .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )

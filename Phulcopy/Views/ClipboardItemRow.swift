@@ -13,7 +13,7 @@ struct ClipboardItemRow: View {
     let index: Int
     let isActive: Bool
 
-    @EnvironmentObject private var clipboardManager: ClipboardManager
+    @Environment(ClipboardManager.self) private var clipboardManager
     @State private var isHovered = false
 
     var body: some View {

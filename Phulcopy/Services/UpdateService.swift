@@ -232,24 +232,31 @@ class UpdateService: ObservableObject {
             try? fileHandle.close()
         }
 
-        // Download with progress reporting
+        // Stream the body byte-wise but bound the UI cost: accumulate into a
+        // capacity-reused buffer, write to disk in chunks, and publish progress
+        // only when it advances ~1% (or completes). The old loop published
+        // `downloadProgress` — and made a MainActor hop — once per byte, freezing
+        // the UI across a multi-MB download. (This SDK's AsyncBytes exposes no
+        // buffered `next(_:)` overload, so iteration is per-UInt8; the freeze was
+        // caused by the per-byte actor hop, which the throttle removes.)
         var totalBytes: Int64 = 0
-        var buffer = Data()
+        var lastReportedProgress: Double = 0
+        var buffer = Data(capacity: AppConstants.Update.downloadBufferSize)
 
         for try await byte in bytes {
             buffer.append(byte)
             totalBytes += 1
 
-            // Write in chunks for better performance
             if buffer.count >= AppConstants.Update.downloadBufferSize {
                 try fileHandle.write(contentsOf: buffer)
-                buffer.removeAll()
+                buffer.removeAll(keepingCapacity: true)
             }
 
             if expectedBytes > 0 {
                 let progress = Double(totalBytes) / Double(expectedBytes)
-                await MainActor.run {
-                    downloadProgress = progress
+                if progress - lastReportedProgress >= 0.01 || progress >= 1.0 {
+                    lastReportedProgress = progress
+                    await MainActor.run { self.downloadProgress = progress }
                 }
             }
         }

@@ -10,7 +10,7 @@ import SwiftUI
 struct PasswordGeneratorView: View {
 	var onCopied: () -> Void
 
-	@EnvironmentObject var clipboardManager: ClipboardManager
+	@Environment(ClipboardManager.self) private var clipboardManager
 
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordLength) private var length: Int = AppConstants.Password.defaultLength
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordUseLowercase) private var useLowercase: Bool = true
