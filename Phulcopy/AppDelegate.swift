@@ -22,7 +22,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var popover: NSPopover?
     var clipboardManager = ClipboardManager()
     var updateService = UpdateService()
-    var hostingController: NSHostingController<AnyView>?
+    var hostingController: NSViewController?
     private var baseIcon: NSImage?
     private var lastPrivateMode: Bool = false
     private var defaultsObserver: NSObjectProtocol?
@@ -142,18 +142,20 @@ private func setupMenuBar() {
         )
     }
 
-    private func getHostingController() -> NSHostingController<AnyView> {
+    private func getHostingController() -> NSViewController {
         if let existing = hostingController {
             return existing
         }
 
-        let mainView = AnyView(
-            MainView()
+        // No AnyView: the controller's generic Content is inferred from the
+        // concrete view tree, and the instance is held via its NSViewController
+        // superclass so SwiftUI diffs real types instead of an erased root.
+        let controller = NSHostingController(
+            rootView: MainView()
                 .environmentObject(clipboardManager)
                 .environmentObject(updateService)
                 .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )
-        let controller = NSHostingController(rootView: mainView)
         controller.view.frame = NSRect(x: 0, y: 0, width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         hostingController = controller
         return controller
