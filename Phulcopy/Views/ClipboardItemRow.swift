@@ -12,14 +12,12 @@ struct ClipboardItemRow: View {
     let item: ClipboardItem
     let index: Int
     let isActive: Bool
-    let onCopy: () -> Void
-    let onToggleFavorite: () -> Void
-    let onDelete: () -> Void
 
+    @EnvironmentObject private var clipboardManager: ClipboardManager
     @State private var isHovered = false
 
     var body: some View {
-        Button(action: onCopy) {
+        Button(action: { clipboardManager.copyToClipboard(item) }) {
             HStack(alignment: .top, spacing: 12) {
                 // Active indicator (left border)
                 RoundedRectangle(cornerRadius: 2)
@@ -50,7 +48,7 @@ struct ClipboardItemRow: View {
                 // Action buttons
                 HStack(spacing: 8) {
                     // Star button
-                    Button(action: onToggleFavorite) {
+                    Button(action: { clipboardManager.toggleFavorite(item) }) {
                         Image(
                             systemName: item.isFavorite ? "star.fill" : "star"
                         )
@@ -62,7 +60,7 @@ struct ClipboardItemRow: View {
                     .help("Toggle favorite")
 
                     // Delete button
-                    Button(action: onDelete) {
+                    Button(action: { clipboardManager.deleteItem(item) }) {
                         Image(systemName: "trash")
                             .font(.system(size: 14))
                             .foregroundColor(.red)
@@ -85,5 +83,14 @@ struct ClipboardItemRow: View {
             isHovered = hovering
         }
         .help("Click to copy to clipboard")
+    }
+}
+
+/// Only the render-relevant inputs participate in equality — `isHovered` is
+/// transient `@State` keyed to the stable ForEach id and is intentionally excluded.
+/// Unchanged rows return `true` so SwiftUI skips re-evaluating their body.
+extension ClipboardItemRow: Equatable {
+    static func == (lhs: ClipboardItemRow, rhs: ClipboardItemRow) -> Bool {
+        lhs.item == rhs.item && lhs.index == rhs.index && lhs.isActive == rhs.isActive
     }
 }

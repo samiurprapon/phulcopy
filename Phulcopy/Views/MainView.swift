@@ -159,12 +159,7 @@ struct MainView: View {
                         ClipboardItemRow(
                             item: item,
                             index: index,
-                            isActive: clipboardManager.activeItemId == item.id,
-                            onCopy: { clipboardManager.copyToClipboard(item) },
-                            onToggleFavorite: {
-                                clipboardManager.toggleFavorite(item)
-                            },
-                            onDelete: { clipboardManager.deleteItem(item) }
+                            isActive: clipboardManager.activeItemId == item.id
                         )
                     }
                 }
@@ -202,12 +197,7 @@ struct MainView: View {
                         ClipboardItemRow(
                             item: item,
                             index: index,
-                            isActive: clipboardManager.activeItemId == item.id,
-                            onCopy: { clipboardManager.copyToClipboard(item) },
-                            onToggleFavorite: {
-                                clipboardManager.toggleFavorite(item)
-                            },
-                            onDelete: { clipboardManager.deleteItem(item) }
+                            isActive: clipboardManager.activeItemId == item.id
                         )
                     }
                 }
