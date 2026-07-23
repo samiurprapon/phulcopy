@@ -10,7 +10,7 @@ import Foundation
 import SwiftUI
 
 struct MainView: View {
-    @EnvironmentObject var clipboardManager: ClipboardManager
+    @Environment(ClipboardManager.self) private var clipboardManager
     @State private var selectedTab = 0
     @State private var showingSettings = false
     @AppStorage("displayClippings") private var displayClippings: Int = 50
@@ -161,6 +161,7 @@ struct MainView: View {
                             index: index,
                             isActive: clipboardManager.activeItemId == item.id
                         )
+                        .equatable()
                     }
                 }
             }
@@ -199,6 +200,7 @@ struct MainView: View {
                             index: index,
                             isActive: clipboardManager.activeItemId == item.id
                         )
+                        .equatable()
                     }
                 }
             }
