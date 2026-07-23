@@ -23,12 +23,46 @@
 * 🔐 **Privacy-First Design**
   All data is stored locally. No tracking, no sync, no cloud.
 
+## 💾 Download & Install
+
+The easiest way to get Phulcopy is the prebuilt release:
+
+1. Go to **[Latest Release](https://github.com/samiurprapon/Phulcopy/releases/latest)**.
+2. Download `Phulcopy-<version>.dmg` from the release assets.
+3. Open the DMG and drag **Phulcopy** into your **Applications** folder.
+4. Launch it — a clipboard icon appears in your menu bar.
+
+### ⚠️ Opening Phulcopy for the first time (Gatekeeper)
+
+The release DMG is **ad-hoc signed but not Apple-notarized**, so on first launch
+macOS warns that Phulcopy is "from an unidentified developer." The app is safe
+to run; this is expected for independent distribution. Pick **one** of:
+
+#### Option A — Finder (recommended for most users)
+
+1. In **Applications**, **right-click** `Phulcopy` → **Open**.
+2. In the dialog, confirm **Open**.
+3. One-time only — subsequent launches open normally.
+
+> Alternatively: double-click once, dismiss the warning, then open
+> **System Settings → Privacy & Security** and click **Open Anyway**.
+
+#### Option B — Terminal (power users / bulk installs)
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Phulcopy.app
+```
+
+This strips the quarantine flag so no warning appears at all.
+
+> A future notarized build will remove this warning entirely.
+
 ## 🛠 Tech Stack
 
 * **Language:** Swift
 * **UI Framework:** SwiftUI
 * **Platform:** macOS (with AppKit integration)
-* **Deployment Target:** macOS 12 Monterey+
+* **Deployment Target:** macOS 15.0 Sequoia+
 
 ## 📦 Project Structure
 

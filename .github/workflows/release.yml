@@ -39,7 +39,7 @@ jobs:
       - name: Install Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: "24"
+          node-version: "26"
 
       - name: Install create-dmg
         run: npm install -g create-dmg
@@ -65,6 +65,14 @@ jobs:
           echo "Found app at: $APP_PATH"
           cp -R "$APP_PATH" .
           ls -la Phulcopy.app
+
+      - name: Ad-hoc sign app bundle
+        # Stamps an ad-hoc signature so the bundle is internally consistent
+        # and the hardened-runtime entitlements apply cleanly. This does NOT
+        # notarize the app — Gatekeeper will still warn (see README guide).
+        run: |
+          codesign --force --deep --options=runtime -s - Phulcopy.app
+          codesign -dv --verbose=4 Phulcopy.app
 
       - name: Generate changelog
         id: changelog
@@ -129,7 +137,7 @@ jobs:
 
             ---
 
-            **Note**: This release is not code-signed. You may see a Gatekeeper warning on first launch. Right-click the app and select "Open" to bypass.
+            **Note**: This release is **ad-hoc signed but not Apple-notarized**, so macOS will show a Gatekeeper warning on first launch ("from an unidentified developer"). To open it, right-click the app and select **Open**, or run `xattr -dr com.apple.quarantine /Applications/Phulcopy.app` in Terminal. See the [README](https://github.com/${{ github.repository }}#readme) for full instructions.
           draft: false
           prerelease: false
           generate_release_notes: false
