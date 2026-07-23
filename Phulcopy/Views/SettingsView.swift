@@ -21,6 +21,8 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
 	@AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
 
 	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
 	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
@@ -233,6 +235,27 @@ struct SettingsView: View {
 						content: AnyView(
 							Toggle("", isOn: $passwordMaskedByDefault)
 								.toggleStyle(.switch)
+						)
+					)
+
+					settingRow(
+						title: "Auto-Regenerate",
+						subtitle: "Automatically generate a new password on a timer",
+						content: AnyView(
+							Toggle("", isOn: $autoRegenerateEnabled)
+								.toggleStyle(.switch)
+						)
+					)
+
+					settingRow(
+						title: "Interval",
+						subtitle: "Seconds between automatic regenerations",
+						content: AnyView(
+							Stepper(value: $autoRegenerateInterval, in: AppConstants.Password.minAutoRegenInterval...AppConstants.Password.maxAutoRegenInterval, step: 1.0) {
+								Text("\(autoRegenerateInterval, specifier: "%.0f") s")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
+							}
 						)
 					)
 				}
