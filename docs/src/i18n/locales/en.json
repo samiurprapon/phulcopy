@@ -1,0 +1,229 @@
+{
+  "common": {
+    "language": "Language",
+    "download": "Download",
+    "version": "Version {{version}}",
+    "forMacos": "for macOS",
+    "toggleTheme": "Toggle theme",
+    "menu": "Menu",
+    "skipToContent": "Skip to content"
+  },
+  "nav": {
+    "features": "Features",
+    "generator": "Generator",
+    "privacy": "Privacy",
+    "install": "Install",
+    "changelog": "Changelog"
+  },
+  "hero": {
+    "badge": "Healthy clipboard manager",
+    "title": "Phulcopy",
+    "subtitle": "ফুলকপি",
+    "tagline": "A healthy clipboard for your Mac.",
+    "description": "Capture everything you copy, find it instantly, keep what matters, and generate strong passwords — all from your menu bar. 100% local, nothing leaves your Mac.",
+    "download": "Download for Mac",
+    "requirements": "macOS 14.0 or later",
+    "local": "100% on-device · no cloud · no tracking"
+  },
+  "mockup": {
+    "aria": "Interactive preview of the Phulcopy menu bar window",
+    "tabs": {
+      "clipboard": "Clipboard",
+      "generate": "Generate",
+      "favorites": "Favorites"
+    },
+    "searchPlaceholder": "Search clipboard…",
+    "privateOn": "Private mode on",
+    "privateOff": "Private mode",
+    "privateHint": "Capture paused — nothing is recorded",
+    "empty": {
+      "title": "No clipboard items yet",
+      "hint": "Copy something to get started"
+    },
+    "emptyFavorites": {
+      "title": "No favorites yet",
+      "hint": "Star items from clipboard to add them here"
+    },
+    "copied": "Copied to clipboard",
+    "activeLabel": "Active item",
+    "star": "Add to favorites",
+    "unstar": "Remove from favorites",
+    "length": "Length",
+    "lowercase": "Lowercase (a-z)",
+    "uppercase": "Uppercase (A-Z)",
+    "digits": "Digits (0-9)",
+    "symbols": "Symbols (!@#$)",
+    "excludeAmbiguous": "Exclude Ambiguous",
+    "regenerate": "Regenerate",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "copyPassword": "Copy",
+    "poolEmpty": "Select at least one character set",
+    "entropy": "Entropy",
+    "autoRegen": "Auto-regen",
+    "strength": {
+      "weak": "Weak",
+      "fair": "Fair",
+      "strong": "Strong"
+    },
+    "bits": "{{n}} bits",
+    "header": {
+      "settings": "Settings"
+    },
+    "clear": "Clear",
+    "delete": "Delete",
+    "quit": "Quit",
+    "cleared": "Clipboard cleared",
+    "settings": {
+      "title": "Settings",
+      "back": "Back",
+      "tabs": {
+        "general": "General",
+        "updates": "Updates",
+        "about": "About"
+      },
+      "sections": {
+        "clipboard": "Clipboard Settings",
+        "privacy": "Privacy",
+        "system": "System",
+        "generator": "Password Generator",
+        "updateSettings": "Update Settings",
+        "updateCheck": "Check for Updates",
+        "resources": "Resources"
+      },
+      "remember": { "label": "Remember", "sub": "Number of clipboard items to store" },
+      "display": { "label": "Display", "sub": "Number of items shown in the menu" },
+      "privateMode": { "label": "Private Mode", "sub": "Stop capturing new clipboard copies until turned off" },
+      "launchAtLogin": { "label": "Launch at Login", "sub": "Start Phulcopy automatically when you log in" },
+      "copiedMessage": { "label": "Copied Message", "sub": "How long the “Password Copied” message stays on screen" },
+      "closeOnCopy": { "label": "Close on Copy", "sub": "Dismiss the popover automatically after copying a password" },
+      "maskByDefault": { "label": "Mask by Default", "sub": "Show passwords as first 3 + ••• + last 3 by default" },
+      "autoRegenerate": { "label": "Auto-Regenerate", "sub": "Automatically generate a new password on a timer" },
+      "interval": { "label": "Interval", "sub": "Seconds between automatic regenerations" },
+      "autoUpdates": { "label": "Automatic Updates", "sub": "Check for updates automatically on startup" },
+      "currentVersion": "Current Version",
+      "checkButton": "Check for Updates",
+      "checking": "Checking...",
+      "upToDate": "You’re on the latest version.",
+      "about": {
+        "tagline": "Healthy clipboard",
+        "version": "Version {{version}}",
+        "copyright": "© 2026 Samiur Prapon"
+      },
+      "links": {
+        "website": "Website",
+        "websiteSub": "Visit the official website",
+        "reportIssues": "Report Issues",
+        "reportIssuesSub": "Found a bug? Let us know"
+      }
+    }
+  },
+  "features": {
+    "eyebrow": "Features",
+    "title": "Everything your clipboard should do",
+    "subtitle": "Built native for macOS — fast and private by default.",
+    "items": {
+      "history": {
+        "title": "Clipboard history",
+        "desc": "Every copy is captured automatically and de-duplicated, ready to paste again in one click."
+      },
+      "search": {
+        "title": "Instant search",
+        "desc": "Find anything you copied — even days ago — with live, full-text search."
+      },
+      "persist": {
+        "title": "Persistent memory",
+        "desc": "History survives restarts and holds up to a thousand items, stored on your device."
+      },
+      "favorites": {
+        "title": "Favorites",
+        "desc": "Star the snippets you reach for often. They get their own tab and are never cleared."
+      },
+      "private": {
+        "title": "Private Mode",
+        "desc": "Pause capturing with one click. Nothing copied while private is ever recorded."
+      },
+      "generator": {
+        "title": "Password generator",
+        "desc": "Crypto-secure passwords with a live entropy meter, masking, and auto-regenerate."
+      },
+      "native": {
+        "title": "Native & adaptive",
+        "desc": "A true menu-bar app that follows your light or dark appearance and launches at login."
+      },
+      "updates": {
+        "title": "Built-in updates",
+        "desc": "Phulcopy checks for new releases and downloads the installer for you, with live progress."
+      }
+    }
+  },
+  "generator": {
+    "eyebrow": "Password generator",
+    "title": "Strong passwords, measured",
+    "subtitle": "Cryptographically secure randomness with rejection sampling, plus a live entropy meter so you can see exactly how strong a password is.",
+    "bullets": {
+      "secure": "Secure randomness from the system CSPRNG",
+      "entropy": "Entropy shown in bits — weak, fair, or strong",
+      "control": "Tune length, character sets, and drop look-alikes",
+      "autoregen": "Auto-regenerate on a timer while the panel is open"
+    }
+  },
+  "privacy": {
+    "eyebrow": "Privacy",
+    "title": "Your clipboard stays yours",
+    "subtitle": "Phulcopy is local-first. No accounts, no cloud sync, no analytics. Everything lives on your Mac.",
+    "local": {
+      "title": "100% on-device",
+      "desc": "History and favorites are stored locally on your machine. Nothing is uploaded anywhere, ever."
+    },
+    "privateMode": {
+      "title": "Private Mode",
+      "desc": "Turn it on and Phulcopy stops watching the clipboard entirely — the menu-bar icon shows a red slash so you always know."
+    }
+  },
+  "install": {
+    "eyebrow": "Install",
+    "title": "Up and running in a minute",
+    "subtitle": "Download the DMG, drag to Applications, and you’re set.",
+    "steps": {
+      "0_title": "Download the DMG",
+      "0_desc": "Grab the latest Phulcopy installer from GitHub Releases.",
+      "1_title": "Drag to Applications",
+      "1_desc": "Open the DMG and drag Phulcopy into your Applications folder.",
+      "2_title": "Launch from the menu bar",
+      "2_desc": "Open Phulcopy — a clipboard icon appears in your menu bar. You’re ready."
+    },
+    "gatekeeper": {
+      "title": "First-launch note",
+      "desc": "The installer is ad-hoc signed but not Apple-notarized, so macOS shows a one-time “unidentified developer” warning. It’s safe — here’s how to open it.",
+      "finder": "Easiest: right-click Phulcopy in Applications → Open → confirm Open. One-time only.",
+      "terminal": "Or run in Terminal:"
+    }
+  },
+  "changelog": {
+    "eyebrow": "Changelog",
+    "title": "What’s new",
+    "subtitle": "Release notes, straight from the project’s releases.",
+    "latest": "Latest",
+    "viewRelease": "View release",
+    "back": "Back to home",
+    "offline": "Showing the bundled changelog. Live release notes appear automatically once published."
+  },
+  "download": {
+    "title": "Get Phulcopy",
+    "subtitle": "Free download for macOS 14.0 or later.",
+    "btn": "Download for Mac",
+    "note": "The latest release opens on GitHub."
+  },
+  "footer": {
+    "tagline": "A healthy clipboard for macOS.",
+    "madeBy": "Made by {{author}}",
+    "rights": "All rights reserved.",
+    "nav": {
+      "features": "Features",
+      "privacy": "Privacy",
+      "install": "Install",
+      "changelog": "Changelog"
+    }
+  }
+}

@@ -1,0 +1,42 @@
+[
+  {
+    "tag": "v0.4.9",
+    "name": "Phulcopy v0.4.9",
+    "version": "0.4.9",
+    "date": null,
+    "prerelease": false,
+    "htmlUrl": "https://github.com/samiurprapon/Phulcopy/releases/tag/v0.4.9",
+    "dmgUrl": null,
+    "body": "### Improvements\n- Lowered deployment target to **macOS 14.0** (Sonoma)\n- Clipboard manager now uses `@Environment` with the Observation framework\n- `ClipboardItemRow` made `Equatable` to skip needless re-renders\n- Optimized clipboard item persistence\n\n### Tooling\n- Refreshed release CI & docs"
+  },
+  {
+    "tag": "v0.4.8",
+    "name": "Phulcopy v0.4.8",
+    "version": "0.4.8",
+    "date": null,
+    "prerelease": false,
+    "htmlUrl": "https://github.com/samiurprapon/Phulcopy/releases/tag/v0.4.8",
+    "dmgUrl": null,
+    "body": "### New\n- **Self-update** via GitHub integration — check for updates and download the installer in-app (#4)\n- **Active item highlight** — the current clipboard content is clearly marked (#5)\n- **Private Mode** — pause clipboard capture; the status bar shows a red slash\n- **Password generator** — crypto-secure, live entropy meter, mask/reveal, auto-regenerate\n\n### Polish\n- Smoother view transitions across Main & Settings"
+  },
+  {
+    "tag": "v0.2.1",
+    "name": "Phulcopy v0.2.1",
+    "version": "0.2.1",
+    "date": null,
+    "prerelease": false,
+    "htmlUrl": "https://github.com/samiurprapon/Phulcopy/releases/tag/v0.2.1",
+    "dmgUrl": null,
+    "body": "### New\n- Clipboard history **persistence** across restarts\n- **Search** across everything you've copied\n- **Favorites** — pin items to their own tab"
+  },
+  {
+    "tag": "v0.1.1",
+    "name": "Phulcopy v0.1.1",
+    "version": "0.1.1",
+    "date": null,
+    "prerelease": false,
+    "htmlUrl": "https://github.com/samiurprapon/Phulcopy/releases/tag/v0.1.1",
+    "dmgUrl": null,
+    "body": "### Initial release\n- Clipboard capture & de-duplication\n- Menu-bar app, no dock icon\n- Native **dark & light mode**\n- Launch at login"
+  }
+]

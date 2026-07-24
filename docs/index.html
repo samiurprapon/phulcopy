@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <title>Phulcopy — Healthy clipboard for macOS</title>
+    <meta
+      name="description"
+      content="Phulcopy (ফুলকপি) is a healthy clipboard manager for macOS. Capture everything you copy, search it instantly, keep favorites, pause with Private Mode, and generate strong passwords — all from your menu bar. 100% local."
+    />
+    <meta name="author" content="Samiur Prapon" />
+    <meta name="theme-color" content="#10b981" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+
+    <link rel="icon" type="image/png" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Phulcopy — Healthy clipboard for macOS" />
+    <meta
+      property="og:description"
+      content="A healthy clipboard manager for macOS. Capture, search, favorite, pause with Private Mode, and generate strong passwords — 100% local."
+    />
+    <meta property="og:image" content="https://prapon.dev/Phulcopy/og-image.png" />
+    <meta property="og:url" content="https://prapon.dev/Phulcopy/" />
+    <meta property="og:site_name" content="Phulcopy" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Phulcopy — Healthy clipboard for macOS" />
+    <meta
+      name="twitter:description"
+      content="A healthy clipboard manager for macOS. 100% local."
+    />
+    <meta name="twitter:image" content="https://prapon.dev/Phulcopy/og-image.png" />
+
+    <!-- Apply theme before paint to avoid a flash -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("theme");
+          var dark =
+            t === "dark" ||
+            ((!t || t === "system") &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) document.documentElement.classList.add("dark");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
