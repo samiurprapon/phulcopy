@@ -4,7 +4,7 @@ import { navigate, routeHref } from "@/lib/router"
 import { SITE } from "@/lib/site"
 
 const NAV = [
-  { href: "/#features", key: "footer.nav.features" },
+  { href: "/#roadmap", key: "footer.nav.roadmap" },
   { href: "/#privacy", key: "footer.nav.privacy" },
   { href: "/#install", key: "footer.nav.install" },
   { href: "/changelog", key: "footer.nav.changelog" },

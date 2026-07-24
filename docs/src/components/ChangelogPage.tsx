@@ -5,7 +5,7 @@ import { marked } from "marked"
 import { ArrowLeft, ExternalLink, Package } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { LanguageSwitcher } from "@/components/LanguageSwitcher"
+// import { LanguageSwitcher } from "@/components/LanguageSwitcher"
 import { ThemeToggle } from "@/components/ThemeToggle"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -58,7 +58,7 @@ export function ChangelogPage() {
   return (
     <>
       {/* Sticky back-bar header (replaces the landing Nav on this route) */}
-      <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <header className="sticky top-0 z-50 w-full border-b bg-background/80 backdrop-blur supports-backdrop-filter:bg-background/60">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:px-6">
           <Button
             variant="ghost"
@@ -89,7 +89,7 @@ export function ChangelogPage() {
           </button>
 
           <div className="ml-auto flex items-center gap-1">
-            <LanguageSwitcher />
+            {/* <LanguageSwitcher /> */}
             <ThemeToggle />
           </div>
         </div>

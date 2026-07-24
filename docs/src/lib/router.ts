@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 /**
  * Tiny client-side router on the History API (no dependency).
  * The route lives in the pathname: `/` (landing), `/changelog` (page).
- * In-page section anchors (`#features`, `#top`, `#main`) stay plain hashes —
+ * In-page section anchors (`#roadmap`, `#top`, `#main`) stay plain hashes —
  * the pathname decides the page, the hash decides the section.
  *
  * `BASE` auto-adapts to the deploy subpath via Vite's `BASE_URL`
@@ -50,7 +50,7 @@ function emit() {
 
 /**
  * Navigate client-side. `to` may be a path (`/changelog`) or path+hash
- * (`/#features`) — the hash becomes a pending scroll target resolved by the
+ * (`/#roadmap`) — the hash becomes a pending scroll target resolved by the
  * app once the destination view renders.
  */
 export function navigate(to: string) {

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next"
 
 import { ChangelogPage } from "@/components/ChangelogPage"
 import { DownloadCTA } from "@/components/DownloadCTA"
-import { Features } from "@/components/Features"
+import { Roadmap } from "@/components/Roadmap"
 import { Footer } from "@/components/Footer"
 import { GeneratorShowcase } from "@/components/GeneratorShowcase"
 import { Hero } from "@/components/Hero"
@@ -26,7 +26,7 @@ export function App() {
   const route = useRoute()
 
   // Scroll to a section when landing on "/": either a cross-page pending
-  // target (footer "Features" on the changelog page → home + scroll) or the
+  // target (footer "Roadmap" on the changelog page → home + scroll) or the
   // current hash. Required because the element isn't in the DOM at navigate
   // time on the changelog route; we scroll after the home view commits.
   useEffect(() => {
@@ -76,7 +76,7 @@ export function App() {
           <Nav />
           <main id="main" tabIndex={-1} className="outline-none">
             <Hero />
-            <Features />
+            <Roadmap />
             <GeneratorShowcase />
             <PrivacySection />
             <InstallSteps />

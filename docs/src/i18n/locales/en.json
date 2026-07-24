@@ -9,7 +9,6 @@
     "skipToContent": "Skip to content"
   },
   "nav": {
-    "features": "Features",
     "generator": "Generator",
     "privacy": "Privacy",
     "install": "Install",
@@ -118,42 +117,57 @@
       }
     }
   },
-  "features": {
-    "eyebrow": "Features",
-    "title": "Everything your clipboard should do",
-    "subtitle": "Built native for macOS — fast and private by default.",
+  "roadmap": {
+    "eyebrow": "Roadmap",
+    "title": "Where Phulcopy is headed",
+    "subtitle": "Closed-source and built in the open. Here's what's shipped, what's in progress, and what's next.",
+    "changelogLink": "See changelog",
+    "progress": {
+      "label": "{{shipped}} of {{total}} milestones shipped",
+      "shipped": "Shipped",
+      "inProgress": "In progress",
+      "planned": "Planned"
+    },
     "items": {
-      "history": {
-        "title": "Clipboard history",
-        "desc": "Every copy is captured automatically and de-duplicated, ready to paste again in one click."
-      },
-      "search": {
-        "title": "Instant search",
-        "desc": "Find anything you copied — even days ago — with live, full-text search."
-      },
-      "persist": {
-        "title": "Persistent memory",
-        "desc": "History survives restarts and holds up to a thousand items, stored on your device."
-      },
-      "favorites": {
-        "title": "Favorites",
-        "desc": "Star the snippets you reach for often. They get their own tab and are never cleared."
-      },
-      "private": {
-        "title": "Private Mode",
-        "desc": "Pause capturing with one click. Nothing copied while private is ever recorded."
+      "autoupdate": {
+        "version": "0.4",
+        "title": "Auto-update, on by default",
+        "desc": "Phulcopy checks for new releases and downloads the installer for you. On out of the box via GitHub Releases — no Sparkle."
       },
       "generator": {
-        "title": "Password generator",
-        "desc": "Crypto-secure passwords with a live entropy meter, masking, and auto-regenerate."
+        "version": "0.5",
+        "title": "Random password generator",
+        "desc": "Crypto-secure passwords from the system CSPRNG with rejection sampling, a live entropy meter, masking, and auto-regenerate."
       },
-      "native": {
-        "title": "Native & adaptive",
-        "desc": "A true menu-bar app that follows your light or dark appearance and launches at login."
+      "vault": {
+        "version": "0.6",
+        "title": "Password vault",
+        "desc": "Encrypted storage for passwords and secrets behind biometric auth. In active development."
       },
-      "updates": {
-        "title": "Built-in updates",
-        "desc": "Phulcopy checks for new releases and downloads the installer for you, with live progress."
+      "ci": {
+        "version": "0.7",
+        "title": "Release CI with changelogs",
+        "desc": "Tag a release and CI builds, signs, and packages a DMG, then publishes GitHub Release notes straight from the commit log."
+      },
+      "pinterest": {
+        "version": "0.8",
+        "title": "Pinterest-style vault",
+        "desc": "A visual vault that sorts your saved links by source so everything is easy to find again.",
+        "children": {
+          "youtube": { "title": "Sort YouTube links" },
+          "reels": { "title": "Sort Facebook & Instagram reels" },
+          "iphone": { "title": "Sync iPhone clipboard", "beta": "Beta" }
+        }
+      },
+      "worker": {
+        "version": "1.0.0",
+        "title": "Edge-hosted site",
+        "desc": "Serve prapon.dev/phulcopy from a Cloudflare Worker — a fast, global, always-on marketing site."
+      },
+      "opensource": {
+        "when": "Someday",
+        "title": "Open source",
+        "desc": "Phulcopy is closed-source today. We'll open it up on a good day — watch this space."
       }
     }
   },
@@ -220,7 +234,7 @@
     "madeBy": "Made by {{author}}",
     "rights": "All rights reserved.",
     "nav": {
-      "features": "Features",
+      "roadmap": "Roadmap",
       "privacy": "Privacy",
       "install": "Install",
       "changelog": "Changelog"
