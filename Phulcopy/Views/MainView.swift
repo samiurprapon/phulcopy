@@ -18,6 +18,14 @@ struct MainView: View {
     @AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
     @AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
     @State private var showCopiedMessage: Bool = false
+    // Per-tab search queries — the single search bar is routed to the active
+    // tab's store so Clipboard and Favorites keep independent queries.
+    @State private var clipboardSearchText: String = ""
+    @State private var favoritesSearchText: String = ""
+    // Controlled focus so the field never auto-grabs firstResponder when the
+    // popover opens — it is focused only when the user clicks it.
+    // (FocusState takes no initial value; Bool defaults to unfocused.)
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         ZStack {
@@ -92,19 +100,29 @@ struct MainView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
 
-            Divider()
+            // Search bar (hidden on the Generate tab)
+            if selectedTab != 1 {
+                searchBar
+            }
 
             // Content based on selected tab
-            switch selectedTab {
-            case 0:
-                clipboardTab
-            case 1:
-                passwordGeneratorTab
-            case 2:
-                favoritesTab
-            default:
-                EmptyView()
+            Group {
+                switch selectedTab {
+                case 0:
+                    clipboardTab
+                case 1:
+                    passwordGeneratorTab
+                case 2:
+                    favoritesTab
+                default:
+                    EmptyView()
+                }
             }
+            // Tapping any list/control area below the search bar releases focus
+            // from the field (simultaneous — does not block row buttons).
+            .simultaneousGesture(
+                TapGesture().onEnded { searchFocused = false }
+            )
 
             Divider()
 
@@ -127,7 +145,116 @@ struct MainView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .background(Color(NSColor.controlBackgroundColor))
+            .simultaneousGesture(
+                TapGesture().onEnded { searchFocused = false }
+            )
         }
+        .onChange(of: selectedTab) { _, _ in
+            // Switching tabs unfocuses the search field; per-tab queries are preserved.
+            searchFocused = false
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
+            // The hosting controller is cached/reused across open-close cycles,
+            // so reset focus whenever the popover re-shows — keeps the field
+            // strictly click-to-focus even after a focused close.
+            if let visible = note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool, visible {
+                searchFocused = false
+            }
+        }
+    }
+
+    /// Active query for the currently visible searchable tab (Clipboard or Favorites).
+    private var searchText: String {
+        selectedTab == 2 ? favoritesSearchText : clipboardSearchText
+    }
+
+    /// What the single TextField binds to — writes go to the active tab's store.
+    private var activeSearchBinding: Binding<String> {
+        Binding(
+            get: { searchText },
+            set: { newValue in
+                if selectedTab == 2 { favoritesSearchText = newValue }
+                else { clipboardSearchText = newValue }
+            }
+        )
+    }
+
+    /// Clipboard items after fuzzy filtering. Cap applied AFTER filtering so the
+    /// search sees every stored item, not just the first `displayClippings`.
+    private var filteredClipboardItems: [ClipboardItem] {
+        fuzzyFilter(clipboardManager.clipboardItems, query: clipboardSearchText, limit: displayClippings)
+    }
+
+    /// Favorite items after fuzzy filtering. Favorites were never capped; keep
+    /// them uncapped in both modes.
+    private var filteredFavoriteItems: [ClipboardItem] {
+        fuzzyFilter(clipboardManager.favoriteItems, query: favoritesSearchText)
+    }
+
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13))
+                .foregroundColor(.secondary)
+            TextField("Search clippings", text: activeSearchBinding)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .autocorrectionDisabled()
+                .focused($searchFocused)
+                .focusEffectDisabled()
+            if !searchText.isEmpty {
+                Button {
+                    activeSearchBinding.wrappedValue = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundColor(.secondary)
+                        .frame(minWidth: 22, minHeight: 22)
+                }
+                .buttonStyle(.borderless)
+                .help("Clear search")
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color(NSColor.controlBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(
+                    searchFocused ? Color.accentColor.opacity(0.65) : Color(NSColor.separatorColor),
+                    lineWidth: searchFocused ? 1.5 : 0.5
+                )
+        )
+        .onKeyPress(.escape) {
+            searchFocused = false
+            return .handled
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    /// Shown when the source list is non-empty but the query matched nothing.
+    @ViewBuilder
+    private func emptySearchState() -> some View {
+        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        VStack(spacing: 12) {
+            Image(systemName: "magnifyingglass")
+                .font(.largeTitle)
+                .foregroundColor(.secondary)
+            Text("No matches for \"\(term)\"")
+                .font(.headline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            Text("Try a different search term")
+                .font(.subheadline)
+                .foregroundColor(.primary)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(40)
     }
 
     private var clipboardTab: some View {
@@ -147,13 +274,11 @@ struct MainView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(40)
+                } else if filteredClipboardItems.isEmpty {
+                    emptySearchState()
                 } else {
                     ForEach(
-                        Array(
-                            clipboardManager.clipboardItems.prefix(
-                                displayClippings
-                            ).enumerated()
-                        ),
+                        Array(filteredClipboardItems.enumerated()),
                         id: \.element.id
                     ) { index, item in
                         ClipboardItemRow(
@@ -188,13 +313,13 @@ struct MainView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(40)
+                } else if filteredFavoriteItems.isEmpty {
+                    emptySearchState()
                 } else {
                     ForEach(
-                        Array(clipboardManager.favoriteItems.enumerated()),
+                        Array(filteredFavoriteItems.enumerated()),
                         id: \.element.id
-                    ) {
-                        index,
-                        item in
+                    ) { index, item in
                         ClipboardItemRow(
                             item: item,
                             index: index,
