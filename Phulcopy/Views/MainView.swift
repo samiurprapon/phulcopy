@@ -29,14 +29,20 @@ struct MainView: View {
 
     var body: some View {
         ZStack {
-            // Main clipboard view
-            if !showingSettings {
-                mainClipboardView
-            }
-
-            // Settings view
             if showingSettings {
+                // Settings slides in from the trailing edge (nav push).
                 SettingsView(showingSettings: $showingSettings)
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .trailing).combined(with: .opacity),
+                        removal: .move(edge: .trailing).combined(with: .opacity)
+                    ))
+            } else {
+                // Home exits to leading on push, returns from leading on back.
+                mainClipboardView
+                    .transition(.asymmetric(
+                        insertion: .move(edge: .leading).combined(with: .opacity),
+                        removal: .move(edge: .leading).combined(with: .opacity)
+                    ))
             }
 
             // Full-screen "Password Copied" confirmation
@@ -45,6 +51,8 @@ struct MainView: View {
                     .transition(.opacity)
             }
         }
+        // Drives both the gear (open) and SettingsView's back button (close).
+        .animation(.easeInOut(duration: 0.25), value: showingSettings)
     }
 
     private var mainClipboardView: some View {
