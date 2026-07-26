@@ -128,6 +128,9 @@ private func setupMenuBar() {
 
     func popoverDidShow(_ notification: Notification) {
         postPopoverVisibility(true)
+        // Release any auto-grabbed firstResponder (e.g. the search field) so the
+        // field is click-to-focus, not focused on open.
+        popover?.contentViewController?.view.window?.makeFirstResponder(nil)
     }
 
     func popoverDidClose(_ notification: Notification) {
