@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./Phulcopy/playstore.png" alt="PhulCopy Icon" width="120"/>
+  <img src="./assets/playstore.png" alt="PhulCopy Icon" width="120"/>
 </p>
 
 # PhulCopy (ফুলকপি)
