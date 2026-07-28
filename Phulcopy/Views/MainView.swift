@@ -17,6 +17,24 @@ struct MainView: View {
     @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
     @AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
     @AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
+    @AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+    @AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+    @AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
+    @AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
+
+    /// Resolved content font for the search field + its icons.
+    private var contentFont: Font {
+        let s = AppConstants.UI.contentFontSize(autoScale: autoScaleFont, manualSize: fontSize,
+                                                popoverWidth: popoverWidth, popoverHeight: popoverHeight)
+        return .system(size: s)
+    }
+
+    /// Saved popover size clamped to its allowed range (fills the popover's content box).
+    private var clampedPopoverFrame: CGSize {
+        let w = min(max(popoverWidth, AppConstants.UI.minPopoverWidth), AppConstants.UI.maxPopoverWidth)
+        let h = min(max(popoverHeight, AppConstants.UI.minPopoverHeight), AppConstants.UI.maxPopoverHeight)
+        return CGSize(width: CGFloat(w), height: CGFloat(h))
+    }
     @State private var showCopiedMessage: Bool = false
     // Per-tab search queries — the single search bar is routed to the active
     // tab's store so Clipboard and Favorites keep independent queries.
@@ -53,6 +71,9 @@ struct MainView: View {
         }
         // Drives both the gear (open) and SettingsView's back button (close).
         .animation(.easeInOut(duration: 0.25), value: showingSettings)
+        // Fill the popover's content box; clamped at the read site to defend
+        // against persisted out-of-range values.
+        .frame(width: clampedPopoverFrame.width, height: clampedPopoverFrame.height)
     }
 
     private var mainClipboardView: some View {
@@ -202,11 +223,11 @@ struct MainView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
+                .font(contentFont)
                 .foregroundColor(.secondary)
             TextField("Search clippings", text: activeSearchBinding)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .font(contentFont)
                 .autocorrectionDisabled()
                 .focused($searchFocused)
                 .focusEffectDisabled()
@@ -215,7 +236,7 @@ struct MainView: View {
                     activeSearchBinding.wrappedValue = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
+                        .font(contentFont)
                         .foregroundColor(.secondary)
                         .frame(minWidth: 22, minHeight: 22)
                 }

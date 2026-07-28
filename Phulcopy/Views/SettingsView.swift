@@ -23,6 +23,10 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+	@AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
+	@AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
 
 	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
 	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
@@ -108,6 +112,70 @@ struct SettingsView: View {
 
 	private var generalTab: some View {
 		VStack(alignment: .leading, spacing: 24) {
+			// Window Size Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Window Size")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				VStack(spacing: 12) {
+					settingRow(
+						title: "Width",
+						subtitle: "Width of the popover window",
+						content:
+							Stepper(value: $popoverWidth, in: AppConstants.UI.minPopoverWidth...AppConstants.UI.maxPopoverWidth, step: 10) {
+								Text("\(min(max(popoverWidth, AppConstants.UI.minPopoverWidth), AppConstants.UI.maxPopoverWidth)) pt")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
+							}
+					)
+
+					settingRow(
+						title: "Height",
+						subtitle: "Height of the popover window",
+						content:
+							Stepper(value: $popoverHeight, in: AppConstants.UI.minPopoverHeight...AppConstants.UI.maxPopoverHeight, step: 10) {
+								Text("\(min(max(popoverHeight, AppConstants.UI.minPopoverHeight), AppConstants.UI.maxPopoverHeight)) pt")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
+							}
+					)
+				}
+			}
+
+			// Font Size Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Font Size")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				VStack(spacing: 12) {
+					settingRow(
+						title: "Auto-Scale",
+						subtitle: "Size text to match the window size",
+						content:
+							Toggle("", isOn: $autoScaleFont)
+								.toggleStyle(.switch)
+					)
+
+					settingRow(
+						title: "Font Size",
+						subtitle: autoScaleFont ? "Disable auto-scale to set manually" : "Base size for list and search text",
+						content:
+							Stepper(value: $fontSize,
+									in: AppConstants.UI.minFontSize...AppConstants.UI.maxFontSize,
+									step: 1) {
+								Text("\(fontSize) pt")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
+							}
+							.disabled(autoScaleFont)
+					)
+				}
+			}
+
+			Divider()
+
 			// Clipboard Settings Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Clipboard Settings")

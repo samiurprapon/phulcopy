@@ -21,6 +21,10 @@ struct PasswordGeneratorView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
+	@AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
+	@AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
 
 	@State private var password: String = ""
 	@State private var isMasked: Bool = false
@@ -49,6 +53,20 @@ struct PasswordGeneratorView: View {
 
 	private var displayedPassword: String {
 		isMasked ? masked(password) : password
+	}
+
+	/// Password readout font (content + 6, monospaced).
+	private var readoutFont: Font {
+		let s = AppConstants.UI.contentFontSize(autoScale: autoScaleFont, manualSize: fontSize,
+		                                        popoverWidth: popoverWidth, popoverHeight: popoverHeight)
+		return .system(size: AppConstants.UI.readoutFontSize(contentSize: s), design: .monospaced)
+	}
+
+	/// Meta font (strength bits/label).
+	private var metaFont: Font {
+		let s = AppConstants.UI.contentFontSize(autoScale: autoScaleFont, manualSize: fontSize,
+		                                        popoverWidth: popoverWidth, popoverHeight: popoverHeight)
+		return .system(size: AppConstants.UI.metaFontSize(contentSize: s))
 	}
 
 	var body: some View {
@@ -106,7 +124,7 @@ struct PasswordGeneratorView: View {
 		VStack(alignment: .leading, spacing: 8) {
 			HStack(alignment: .center, spacing: 12) {
 				Text(displayedPassword.isEmpty ? "—" : displayedPassword)
-					.font(.system(.title3, design: .monospaced))
+					.font(readoutFont)
 					.lineLimit(1)
 					.minimumScaleFactor(0.5)
 					.frame(maxWidth: .infinity, alignment: .leading)
@@ -227,11 +245,11 @@ struct PasswordGeneratorView: View {
 			ProgressView(value: min(bits, 100.0), total: 100.0)
 				.tint(strength.color)
 			Text("\(Int(bits.rounded())) bits")
-				.font(.caption)
+				.font(metaFont)
 				.monospacedDigit()
 				.foregroundColor(.secondary)
 			Text(strength.label)
-				.font(.caption)
+				.font(metaFont)
 				.fontWeight(.semibold)
 				.foregroundColor(strength.color)
 		}

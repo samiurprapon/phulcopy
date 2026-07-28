@@ -25,6 +25,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var hostingController: NSViewController?
     private var baseIcon: NSImage?
     private var lastPrivateMode: Bool = false
+    private var lastPopoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+    private var lastPopoverHeight: Int = AppConstants.UI.defaultPopoverHeight
     private var defaultsObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -100,6 +102,16 @@ private func setupMenuBar() {
                     userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
                 )
             }
+
+            // Live-resize the popover when the saved width/height change.
+            let size = self.clampedPopoverSize()
+            let newW = Int(size.width)
+            let newH = Int(size.height)
+            if newW != self.lastPopoverWidth || newH != self.lastPopoverHeight {
+                self.lastPopoverWidth = newW
+                self.lastPopoverHeight = newH
+                self.popover?.contentSize = size
+            }
         }
     }
 
@@ -116,9 +128,24 @@ private func setupMenuBar() {
         popover?.performClose(nil)
     }
 
+    /// Reads the saved popover width/height from UserDefaults and clamps each
+    /// to its allowed range. A missing value (0) falls back to the default.
+    private func clampedPopoverSize() -> NSSize {
+        let rawW = UserDefaults.standard.integer(forKey: AppConstants.UserDefaultsKeys.popoverWidth)
+        let rawH = UserDefaults.standard.integer(forKey: AppConstants.UserDefaultsKeys.popoverHeight)
+        let w = rawW == 0 ? AppConstants.UI.defaultPopoverWidth
+                          : min(max(rawW, AppConstants.UI.minPopoverWidth), AppConstants.UI.maxPopoverWidth)
+        let h = rawH == 0 ? AppConstants.UI.defaultPopoverHeight
+                          : min(max(rawH, AppConstants.UI.minPopoverHeight), AppConstants.UI.maxPopoverHeight)
+        return NSSize(width: w, height: h)
+    }
+
     private func setupPopover() {
         popover = NSPopover()
-        popover?.contentSize = AppConstants.UI.popoverSize
+        let size = clampedPopoverSize()
+        popover?.contentSize = size
+        lastPopoverWidth = Int(size.width)
+        lastPopoverHeight = Int(size.height)
         popover?.behavior = .transient
         popover?.animates = false
         popover?.delegate = self
@@ -153,13 +180,14 @@ private func setupMenuBar() {
         // No AnyView: the controller's generic Content is inferred from the
         // concrete view tree, and the instance is held via its NSViewController
         // superclass so SwiftUI diffs real types instead of an erased root.
+        // MainView owns its own frame (reading @AppStorage), so no .frame() here.
         let controller = NSHostingController(
             rootView: MainView()
                 .environment(clipboardManager)
                 .environmentObject(updateService)
-                .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )
-        controller.view.frame = NSRect(x: 0, y: 0, width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
+        let size = clampedPopoverSize()
+        controller.view.frame = NSRect(x: 0, y: 0, width: size.width, height: size.height)
         hostingController = controller
         return controller
     }

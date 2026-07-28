@@ -16,6 +16,25 @@ struct ClipboardItemRow: View {
     @Environment(ClipboardManager.self) private var clipboardManager
     @State private var isHovered = false
 
+    @AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
+    @AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
+    @AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+    @AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+
+    /// Resolved content font — reads @AppStorage directly so SwiftUI dependency
+    /// tracking re-renders this row (bypassing the Equatable `==` check).
+    private var contentFont: Font {
+        let s = AppConstants.UI.contentFontSize(autoScale: autoScaleFont, manualSize: fontSize,
+                                                popoverWidth: popoverWidth, popoverHeight: popoverHeight)
+        return .system(size: s)
+    }
+
+    private var metaFont: Font {
+        let s = AppConstants.UI.contentFontSize(autoScale: autoScaleFont, manualSize: fontSize,
+                                                popoverWidth: popoverWidth, popoverHeight: popoverHeight)
+        return .system(size: AppConstants.UI.metaFontSize(contentSize: s))
+    }
+
     var body: some View {
         Button(action: { clipboardManager.copyToClipboard(item) }) {
             HStack(alignment: .top, spacing: 12) {
@@ -27,7 +46,7 @@ struct ClipboardItemRow: View {
 
                 // Index number
                 Text("\(index + 1)")
-                    .font(.caption)
+                    .font(metaFont)
                     .fontWeight(.medium)
                     .foregroundColor(.secondary)
                     .frame(width: 20, alignment: .leading)
@@ -35,13 +54,13 @@ struct ClipboardItemRow: View {
                 // Content
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.displayContent)
-                        .font(.system(size: 13))
+                        .font(contentFont)
                         .lineLimit(3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundColor(.primary)
 
                     Text(item.timeAgo)
-                        .font(.caption2)
+                        .font(metaFont)
                         .foregroundColor(.secondary)
                 }
 
