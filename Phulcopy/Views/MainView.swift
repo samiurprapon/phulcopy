@@ -22,11 +22,11 @@ struct MainView: View {
     @AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
     @AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
 
-    /// Resolved content font for the search field + its icons.
-    private var contentFont: Font {
-        let s = AppConstants.UI.contentFontSize(autoScale: autoScaleFont, manualSize: fontSize,
-                                                popoverWidth: popoverWidth, popoverHeight: popoverHeight)
-        return .system(size: s)
+    /// Text scale (1.0 at defaults) for sizing non-text elements like the search box.
+    private var fontScale: CGFloat {
+        let content = AppConstants.UI.contentFontSize(autoScale: autoScaleFont, manualSize: fontSize,
+                                                      popoverWidth: popoverWidth, popoverHeight: popoverHeight)
+        return content / CGFloat(AppConstants.UI.defaultFontSize)
     }
 
     /// Saved popover size clamped to its allowed range (fills the popover's content box).
@@ -86,10 +86,10 @@ struct MainView: View {
                     // set background color to dark
                     .background(Color(NSColor.controlBackgroundColor))
                     .frame(width: 24, height: 24)
-                    .font(.title2)
+                    .appFont(.title2)
 
                 Text("Phulcopy")
-                    .font(.headline)
+                    .appFont(.headline)
                     .fontWeight(.semibold)
 
                 Spacer()
@@ -99,7 +99,7 @@ struct MainView: View {
                     privateMode.toggle()
                 } label: {
                     Image(systemName: privateMode ? "eye.slash" : "eye")
-                        .font(.title3)
+                        .appFont(.title3)
                         .foregroundColor(privateMode ? .orange : .secondary)
                 }
                 .buttonStyle(.borderless)
@@ -110,7 +110,7 @@ struct MainView: View {
                     showingSettings = true
                 }) {
                     Image(systemName: "gear")
-                        .font(.title3)
+                        .appFont(.title3)
                 }
                 .buttonStyle(.borderless)
                 .help("Preferences")
@@ -223,11 +223,11 @@ struct MainView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(contentFont)
+                .appFont(.body)
                 .foregroundColor(.secondary)
             TextField("Search clippings", text: activeSearchBinding)
                 .textFieldStyle(.plain)
-                .font(contentFont)
+                .appFont(.body)
                 .autocorrectionDisabled()
                 .focused($searchFocused)
                 .focusEffectDisabled()
@@ -236,16 +236,16 @@ struct MainView: View {
                     activeSearchBinding.wrappedValue = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(contentFont)
+                        .appFont(.body)
                         .foregroundColor(.secondary)
-                        .frame(minWidth: 22, minHeight: 22)
+                        .frame(minWidth: 22 * fontScale, minHeight: 22 * fontScale)
                 }
                 .buttonStyle(.borderless)
                 .help("Clear search")
             }
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.vertical, 6 * fontScale)
         .background(
             RoundedRectangle(cornerRadius: 6)
                 .fill(Color(NSColor.controlBackgroundColor))
@@ -272,14 +272,14 @@ struct MainView: View {
         let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
-                .font(.largeTitle)
+                .appFont(.largeTitle)
                 .foregroundColor(.secondary)
             Text("No matches for \"\(term)\"")
-                .font(.headline)
+                .appFont(.headline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             Text("Try a different search term")
-                .font(.subheadline)
+                .appFont(.subheadline)
                 .foregroundColor(.primary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -292,13 +292,13 @@ struct MainView: View {
                 if clipboardManager.clipboardItems.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "clipboard")
-                            .font(.largeTitle)
+                            .appFont(.largeTitle)
                             .foregroundColor(.secondary)
                         Text("No clipboard items yet")
-                            .font(.headline)
+                            .appFont(.headline)
                             .foregroundColor(.secondary)
                         Text("Copy something to get started")
-                            .font(.subheadline)
+                            .appFont(.subheadline)
                             .foregroundColor(.primary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -330,13 +330,13 @@ struct MainView: View {
                 if clipboardManager.favoriteItems.isEmpty {
                     VStack(spacing: 12) {
                         Image(systemName: "star")
-                            .font(.largeTitle)
+                            .appFont(.largeTitle)
                             .foregroundColor(.secondary)
                         Text("No favorites yet")
-                            .font(.headline)
+                            .appFont(.headline)
                             .foregroundColor(.secondary)
                         Text("Star items from clipboard to add them here")
-                            .font(.subheadline)
+                            .appFont(.subheadline)
                             .foregroundColor(.primary)
                             .multilineTextAlignment(.center)
                     }
@@ -372,10 +372,10 @@ struct MainView: View {
             Color.black.opacity(0.45)
             VStack(spacing: 12) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 48))
+                    .appFont(.iconOverlay)
                     .foregroundColor(.green)
                 Text("Password Copied")
-                    .font(.headline)
+                    .appFont(.headline)
                     .foregroundColor(.white)
             }
         }

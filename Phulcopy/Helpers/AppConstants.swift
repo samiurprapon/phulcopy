@@ -104,6 +104,9 @@ enum AppConstants {
 		static let minFontSize = 10
 		static let maxFontSize = 24
 
+		/// Family value that means "use the system font" (empty string works too).
+		static let systemFontFamily = "System"
+
 		/// Resolved CONTENT size. Autoscale derives it purely from the popover W/H
 		/// ratio vs the cold defaults; manual mode uses the stored value verbatim.
 		static func contentFontSize(autoScale: Bool, manualSize: Int,
@@ -117,16 +120,6 @@ enum AppConstants {
 				base = CGFloat(manualSize)
 			}
 			return min(max(base, CGFloat(minFontSize)), CGFloat(maxFontSize))
-		}
-
-		/// Meta text (timestamps, index, strength) = content − 2, floored at 8.
-		static func metaFontSize(contentSize: CGFloat) -> CGFloat {
-			min(max(contentSize - 2, 8), CGFloat(maxFontSize))
-		}
-
-		/// Password readout = content + 6, ceiling 28 (≈ today's .title3 at default).
-		static func readoutFontSize(contentSize: CGFloat) -> CGFloat {
-			min(max(contentSize + 6, 8), 28)
 		}
 
 		/// Menu bar icon size
@@ -212,6 +205,7 @@ enum AppConstants {
 		// Font
 		static let fontSize = "fontSize"
 		static let autoScaleFont = "autoScaleFont"
+		static let fontFamily = "fontFamily"
 
 		// Password Generator
 		static let passwordLength = "passwordLength"

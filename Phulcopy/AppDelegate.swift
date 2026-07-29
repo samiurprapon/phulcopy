@@ -27,6 +27,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var lastPrivateMode: Bool = false
     private var lastPopoverWidth: Int = AppConstants.UI.defaultPopoverWidth
     private var lastPopoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+    /// Popover's screen frame at show time. We pin to this on resize so it stays
+    /// put — otherwise AppKit re-centers and drifts a right-edge popover left.
+    private var popoverHomeFrame: NSRect?
     private var defaultsObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -110,7 +113,13 @@ private func setupMenuBar() {
             if newW != self.lastPopoverWidth || newH != self.lastPopoverHeight {
                 self.lastPopoverWidth = newW
                 self.lastPopoverHeight = newH
-                self.popover?.contentSize = size
+                if let popover = self.popover, popover.isShown {
+                    // Resize in place: pin to where it first popped.
+                    self.repositionPopover(to: size)
+                } else {
+                    // Closed: size for next open.
+                    self.popover?.contentSize = size
+                }
             }
         }
     }
@@ -140,6 +149,30 @@ private func setupMenuBar() {
         return NSSize(width: w, height: h)
     }
 
+    /// Resize the open popover without moving it. `contentSize` makes AppKit
+    /// reposition (and drift left); we then pin the frame back.
+    private func repositionPopover(to size: NSSize) {
+        guard let popover = popover else { return }
+        popover.contentSize = size            // AppKit repositions here
+        pinPopoverWindowToHome()              // move it back to the pinned spot
+        DispatchQueue.main.async { [weak self] in
+            self?.pinPopoverWindowToHome()    // re-pin if layout drifts it back next runloop
+        }
+    }
+
+    /// Pin the popover's top-right corner to the home frame. Uses the real window
+    /// size (arrow included) so the tip stays on the menu bar.
+    private func pinPopoverWindowToHome() {
+        guard let win = popover?.contentViewController?.view.window,
+              let home = popoverHomeFrame else { return }
+        let f = win.frame
+        let pinned = NSRect(x: home.maxX - f.width,   // keep right edge
+                            y: home.maxY - f.height,  // keep top edge (arrow tip)
+                            width: f.width,
+                            height: f.height)
+        win.setFrame(pinned, display: true, animate: false)
+    }
+
     private func setupPopover() {
         popover = NSPopover()
         let size = clampedPopoverSize()
@@ -154,6 +187,8 @@ private func setupMenuBar() {
     // MARK: - NSPopoverDelegate
 
     func popoverDidShow(_ notification: Notification) {
+        // Grab the final frame (animations are off, so it's already positioned).
+        popoverHomeFrame = popover?.contentViewController?.view.window?.frame
         postPopoverVisibility(true)
         // Release any auto-grabbed firstResponder (e.g. the search field) so the
         // field is click-to-focus, not focused on open.
