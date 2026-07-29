@@ -84,8 +84,43 @@ enum AppConstants {
 	// MARK: - UI Configuration
 
 	struct UI {
-		/// Popover size
+		/// Popover size (cold default; live size is user-configurable via UserDefaults)
 		static let popoverSize = NSSize(width: 400, height: 500)
+
+		/// Default popover width/height on first launch
+		static let defaultPopoverWidth = 400
+		static let defaultPopoverHeight = 500
+
+		/// Minimum/maximum popover width selectable in Settings
+		static let minPopoverWidth = 320
+		static let maxPopoverWidth = 600
+
+		/// Minimum/maximum popover height selectable in Settings
+		static let minPopoverHeight = 360
+		static let maxPopoverHeight = 800
+
+		// Font scaling — "content + meta" text (rows, search, password readout, timestamps).
+		static let defaultFontSize = 13
+		static let minFontSize = 10
+		static let maxFontSize = 24
+
+		/// Family value that means "use the system font" (empty string works too).
+		static let systemFontFamily = "System"
+
+		/// Resolved CONTENT size. Autoscale derives it purely from the popover W/H
+		/// ratio vs the cold defaults; manual mode uses the stored value verbatim.
+		static func contentFontSize(autoScale: Bool, manualSize: Int,
+		                            popoverWidth: Int, popoverHeight: Int) -> CGFloat {
+			let base: CGFloat
+			if autoScale {
+				let widthRatio = CGFloat(popoverWidth) / CGFloat(defaultPopoverWidth)
+				let heightRatio = CGFloat(popoverHeight) / CGFloat(defaultPopoverHeight)
+				base = CGFloat(defaultFontSize) * (widthRatio + heightRatio) / 2
+			} else {
+				base = CGFloat(manualSize)
+			}
+			return min(max(base, CGFloat(minFontSize)), CGFloat(maxFontSize))
+		}
 
 		/// Menu bar icon size
 		static let menuBarIconSize: CGFloat = 18
@@ -162,6 +197,15 @@ enum AppConstants {
 		static let startAtStartup = "startAtStartup"
 		static let autoCheckUpdates = "autoCheckUpdates"
 		static let privateMode = "privateMode"
+
+		// Window
+		static let popoverWidth = "popoverWidth"
+		static let popoverHeight = "popoverHeight"
+
+		// Font
+		static let fontSize = "fontSize"
+		static let autoScaleFont = "autoScaleFont"
+		static let fontFamily = "fontFamily"
 
 		// Password Generator
 		static let passwordLength = "passwordLength"

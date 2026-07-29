@@ -23,11 +23,17 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+	@AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
+	@AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.fontFamily) private var fontFamily: String = AppConstants.UI.systemFontFamily
 
 	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
 	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
 	@State private var selectedTab = 0
 	@State private var showUpdateAlert = false
+	@State private var availableFamilies: [String] = []
 
 	var body: some View {
 		VStack(spacing: 0) {
@@ -38,9 +44,9 @@ struct SettingsView: View {
 				}) {
 					HStack(spacing: 4) {
 						Image(systemName: "chevron.left")
-							.font(.system(size: 14, weight: .medium))
+							.appFont(.iconButton).fontWeight(.medium)
 						Text("Back")
-							.font(.system(size: 14, weight: .medium))
+							.appFont(.iconButton).fontWeight(.medium)
 					}
 					// .foregroundColor(.accentColor)
 				}
@@ -50,7 +56,7 @@ struct SettingsView: View {
 				Spacer()
 
 				Text("Settings")
-					.font(.headline)
+					.appFont(.headline)
 					.fontWeight(.semibold)
 
 				Spacer()
@@ -58,9 +64,9 @@ struct SettingsView: View {
 				// Hidden spacer to center the title
 				HStack(spacing: 4) {
 					Image(systemName: "chevron.left")
-						.font(.system(size: 14, weight: .medium))
+						.appFont(.iconButton).fontWeight(.medium)
 					Text("Back")
-						.font(.system(size: 14, weight: .medium))
+						.appFont(.iconButton).fontWeight(.medium)
 				}
 				.opacity(0)
 			}
@@ -103,15 +109,101 @@ struct SettingsView: View {
 		.onAppear {
 			rememberClippingsNumber = NSNumber(value: rememberClippings)
 			displayClippingsNumber = NSNumber(value: displayClippings)
+			if availableFamilies.isEmpty {
+				availableFamilies = AppFont.availableFamilies()
+			}
 		}
 	}
 
 	private var generalTab: some View {
 		VStack(alignment: .leading, spacing: 24) {
+			// Window Size Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Window Size")
+					.appFont(.headline)
+					.foregroundColor(.primary)
+
+				VStack(spacing: 12) {
+					settingRow(
+						title: "Width",
+						subtitle: "Width of the popover window",
+						content:
+							Stepper(value: $popoverWidth, in: AppConstants.UI.minPopoverWidth...AppConstants.UI.maxPopoverWidth, step: 10) {
+								Text("\(min(max(popoverWidth, AppConstants.UI.minPopoverWidth), AppConstants.UI.maxPopoverWidth)) pt")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
+							}
+					)
+
+					settingRow(
+						title: "Height",
+						subtitle: "Height of the popover window",
+						content:
+							Stepper(value: $popoverHeight, in: AppConstants.UI.minPopoverHeight...AppConstants.UI.maxPopoverHeight, step: 10) {
+								Text("\(min(max(popoverHeight, AppConstants.UI.minPopoverHeight), AppConstants.UI.maxPopoverHeight)) pt")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
+							}
+					)
+				}
+			}
+
+			// Font Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Font")
+					.appFont(.headline)
+					.foregroundColor(.primary)
+
+				VStack(spacing: 12) {
+					settingRow(
+						title: "Family",
+						subtitle: "Typeface used across the whole app",
+						content:
+							Picker("Font", selection: $fontFamily) {
+								Text(AppConstants.UI.systemFontFamily).tag(AppConstants.UI.systemFontFamily)
+								ForEach(availableFamilies, id: \.self) { Text($0).tag($0) }
+							}
+							.pickerStyle(.menu)
+							.labelsHidden()
+					)
+
+					settingRow(
+						title: "Auto-Scale",
+						subtitle: "Size text to match the window size",
+						content:
+							Toggle("", isOn: $autoScaleFont)
+								.toggleStyle(.switch)
+					)
+
+					settingRow(
+						title: "Font Size",
+						subtitle: autoScaleFont ? "Disable auto-scale to set manually" : "Base size for list and search text",
+						content:
+							Stepper(value: $fontSize,
+									in: AppConstants.UI.minFontSize...AppConstants.UI.maxFontSize,
+									step: 1) {
+								Text("\(fontSize) pt")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
+							}
+							.disabled(autoScaleFont)
+					)
+
+					Button(action: resetAppearance) {
+						Text("Reset to Defaults")
+							.frame(maxWidth: .infinity)
+					}
+					.buttonStyle(.bordered)
+					.help("Restore default window size and font")
+				}
+			}
+
+			Divider()
+
 			// Clipboard Settings Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Clipboard Settings")
-					.font(.headline)
+					.appFont(.headline)
 					.foregroundColor(.primary)
 
 				VStack(spacing: 12) {
@@ -166,7 +258,7 @@ struct SettingsView: View {
 			// Privacy Settings Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Privacy")
-					.font(.headline)
+					.appFont(.headline)
 					.foregroundColor(.primary)
 
 				settingRow(
@@ -183,7 +275,7 @@ struct SettingsView: View {
 			// System Settings Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("System")
-					.font(.headline)
+					.appFont(.headline)
 					.foregroundColor(.primary)
 
 				settingRow(
@@ -200,7 +292,7 @@ struct SettingsView: View {
 			// Password Generator Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Password Generator")
-					.font(.headline)
+					.appFont(.headline)
 					.foregroundColor(.primary)
 
 				VStack(spacing: 12) {
@@ -261,7 +353,7 @@ struct SettingsView: View {
 			// Update Settings Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Update Settings")
-					.font(.headline)
+					.appFont(.headline)
 					.foregroundColor(.primary)
 
 				settingRow(
@@ -278,12 +370,12 @@ struct SettingsView: View {
 			// Manual Update Check Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Check for Updates")
-					.font(.headline)
+					.appFont(.headline)
 					.foregroundColor(.primary)
 
 				VStack(alignment: .leading, spacing: 12) {
 					Text("Current Version: \(AppVersion.versionString)")
-						.font(.subheadline)
+						.appFont(.subheadline)
 						.foregroundColor(.secondary)
 
 					Button(action: checkForUpdates) {
@@ -304,7 +396,7 @@ struct SettingsView: View {
 
 					if !updateService.updateStatusMessage.isEmpty {
 						Text(updateService.updateStatusMessage)
-							.font(.caption)
+							.appFont(.caption)
 							.foregroundColor(updateService.updateAvailable ? .green : .secondary)
 							.padding(.top, 4)
 					}
@@ -313,7 +405,7 @@ struct SettingsView: View {
 					if updateService.isDownloadingUpdate {
 						VStack(spacing: 8) {
 							Text("Downloading: \(Int(updateService.downloadProgress * 100))%")
-								.font(.caption)
+								.appFont(.caption)
 								.foregroundColor(.secondary)
 
 							ProgressView(value: updateService.downloadProgress)
@@ -360,22 +452,22 @@ struct SettingsView: View {
 
 				VStack(alignment: .leading, spacing: 4) {
 					Text(AppConstants.appName)
-						.font(.largeTitle)
+						.appFont(.largeTitle)
 						.fontWeight(.bold)
 						.foregroundColor(.primary)
 
 					Text(AppConstants.appTagline)
-						.font(.body)
+						.appFont(.body)
 						.foregroundColor(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
 
                     Text("Version \(AppVersion.versionString)")
-                        .font(.subheadline)
+                        .appFont(.subheadline)
                         .foregroundColor(.primary)
                         .padding(.top, 4)
 
 					Text("© \(String(Calendar.current.component(.year, from: Date()))) \(AppConstants.authorName)")
-						.font(.footnote)
+						.appFont(.footnote)
 						.foregroundColor(.secondary)
 						.padding(.top, 1)
 				}
@@ -388,7 +480,7 @@ struct SettingsView: View {
 			// Links Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Resources")
-					.font(.headline)
+					.appFont(.headline)
 					.foregroundColor(.primary)
 
 				VStack(spacing: 8) {
@@ -422,10 +514,10 @@ struct SettingsView: View {
 		HStack(alignment: .center, spacing: 16) {
 			VStack(alignment: .leading, spacing: 2) {
 				Text(title)
-					.font(.body)
+					.appFont(.body)
 					.foregroundColor(.primary)
 				Text(subtitle)
-					.font(.footnote)
+					.appFont(.footnote)
 					.foregroundColor(.secondary)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -449,16 +541,16 @@ struct SettingsView: View {
 
 				VStack(alignment: .leading, spacing: 2) {
 					Text(title)
-						.font(.body)
+						.appFont(.body)
 						.foregroundColor(.primary)
 					Text(subtitle)
-						.font(.footnote)
+						.appFont(.footnote)
 				}
 
 				Spacer()
 
 				Image(systemName: "arrow.up.right")
-					.font(.footnote)
+					.appFont(.footnote)
 			}
 			.padding(.vertical, 8)
 			.padding(.horizontal, 12)
@@ -479,6 +571,14 @@ struct SettingsView: View {
 	}
 
 	// MARK: - Helper Functions
+
+	private func resetAppearance() {
+		popoverWidth = AppConstants.UI.defaultPopoverWidth
+		popoverHeight = AppConstants.UI.defaultPopoverHeight
+		fontFamily = AppConstants.UI.systemFontFamily
+		fontSize = AppConstants.UI.defaultFontSize
+		autoScaleFont = false
+	}
 
 	private func checkForUpdates() {
 		Task {

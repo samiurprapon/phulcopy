@@ -27,7 +27,7 @@ struct ClipboardItemRow: View {
 
                 // Index number
                 Text("\(index + 1)")
-                    .font(.caption)
+                    .appFont(.meta)
                     .fontWeight(.medium)
                     .foregroundColor(.secondary)
                     .frame(width: 20, alignment: .leading)
@@ -35,13 +35,13 @@ struct ClipboardItemRow: View {
                 // Content
                 VStack(alignment: .leading, spacing: 4) {
                     Text(item.displayContent)
-                        .font(.system(size: 13))
+                        .appFont(.body)
                         .lineLimit(3)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .foregroundColor(.primary)
 
                     Text(item.timeAgo)
-                        .font(.caption2)
+                        .appFont(.meta)
                         .foregroundColor(.secondary)
                 }
 
@@ -52,7 +52,7 @@ struct ClipboardItemRow: View {
                         Image(
                             systemName: item.isFavorite ? "star.fill" : "star"
                         )
-                        .font(.system(size: 14))
+                        .appFont(.iconButton)
                         .foregroundColor(item.isFavorite ? .yellow : .secondary)
                     }
                     .buttonStyle(.borderless)
@@ -62,7 +62,7 @@ struct ClipboardItemRow: View {
                     // Delete button
                     Button(action: { clipboardManager.deleteItem(item) }) {
                         Image(systemName: "trash")
-                            .font(.system(size: 14))
+                            .appFont(.iconButton)
                             .foregroundColor(.red)
                     }
                     .buttonStyle(.borderless)

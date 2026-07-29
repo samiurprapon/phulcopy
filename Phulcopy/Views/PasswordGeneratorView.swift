@@ -106,7 +106,7 @@ struct PasswordGeneratorView: View {
 		VStack(alignment: .leading, spacing: 8) {
 			HStack(alignment: .center, spacing: 12) {
 				Text(displayedPassword.isEmpty ? "—" : displayedPassword)
-					.font(.system(.title3, design: .monospaced))
+					.appFont(.readout, design: .monospaced)
 					.lineLimit(1)
 					.minimumScaleFactor(0.5)
 					.frame(maxWidth: .infinity, alignment: .leading)
@@ -117,14 +117,14 @@ struct PasswordGeneratorView: View {
 					isMasked.toggle()
 				} label: {
 					Image(systemName: isMasked ? "eye.slash" : "eye")
-						.font(.title3)
+						.appFont(.title3)
 				}
 				.buttonStyle(.borderless)
 				.help(isMasked ? "Reveal password" : "Hide password")
 
 				Button(action: copyPassword) {
 					Image(systemName: "doc.on.doc")
-						.font(.title3)
+						.appFont(.title3)
 				}
 				.buttonStyle(.borderedProminent)
 				.controlSize(.small)
@@ -181,7 +181,7 @@ struct PasswordGeneratorView: View {
 	private var emptyPoolHint: some View {
 		if poolIsEmpty {
 			Text("Select at least one character set")
-				.font(.caption)
+				.appFont(.caption)
 				.foregroundColor(.orange)
 		}
 	}
@@ -203,7 +203,7 @@ struct PasswordGeneratorView: View {
 					} icon: {
 						Image(systemName: "arrow.clockwise")
 					}
-					.font(.headline)
+					.appFont(.headline)
 					.foregroundColor(.white)
 					.frame(maxWidth: .infinity)
 				}
@@ -227,11 +227,11 @@ struct PasswordGeneratorView: View {
 			ProgressView(value: min(bits, 100.0), total: 100.0)
 				.tint(strength.color)
 			Text("\(Int(bits.rounded())) bits")
-				.font(.caption)
+				.appFont(.meta)
 				.monospacedDigit()
 				.foregroundColor(.secondary)
 			Text(strength.label)
-				.font(.caption)
+				.appFont(.meta)
 				.fontWeight(.semibold)
 				.foregroundColor(strength.color)
 		}
