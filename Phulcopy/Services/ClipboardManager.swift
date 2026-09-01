@@ -75,10 +75,42 @@ final class ClipboardManager {
 		if pasteboard.changeCount != lastPasteboardChangeCount {
 			lastPasteboardChangeCount = pasteboard.changeCount
 
-			if let string = pasteboard.string(forType: .string), !string.isEmpty {
+			if let image = clipboardImage(from: pasteboard) {
+				addClipboardImage(image)
+			} else if let string = pasteboard.string(forType: .string), !string.isEmpty {
 				addClipboardItem(content: string)
 			}
 		}
+	}
+
+	private func clipboardImage(from pasteboard: NSPasteboard) -> (data: Data, width: Int, height: Int)? {
+		let sourceData = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
+		let image = sourceData.flatMap(NSImage.init(data:)) ?? NSImage(pasteboard: pasteboard)
+		guard let image,
+			let tiffData = image.tiffRepresentation,
+			let bitmap = NSBitmapImageRep(data: tiffData),
+			let pngData = bitmap.representation(using: .png, properties: [:])
+		else { return nil }
+
+		return (pngData, bitmap.pixelsWide, bitmap.pixelsHigh)
+	}
+
+	private func addClipboardImage(_ image: (data: Data, width: Int, height: Int)) {
+		guard !privateMode else { return }
+
+		if clipboardItems.first?.imageData == image.data {
+			return
+		}
+
+		let newItem = ClipboardItem(
+			content: "Image \(image.width) x \(image.height)",
+			timestamp: Date(),
+			imageData: image.data
+		)
+		clipboardItems.insert(newItem, at: 0)
+		activeItemId = newItem.id
+		trimClipboardItems()
+		persistItems()
 	}
 
 	private func addClipboardItem(content: String) {
@@ -90,7 +122,7 @@ final class ClipboardManager {
 		}
 
 		// Don't add duplicates
-		if clipboardItems.first?.content == content {
+		if clipboardItems.first?.imageData == nil && clipboardItems.first?.content == content {
 			return
 		}
 
@@ -100,18 +132,28 @@ final class ClipboardManager {
 		// Mark the new item as active since it's the current clipboard content
 		activeItemId = newItem.id
 
-		// Limit the number of items
+		trimClipboardItems()
+
+		persistItems()
+	}
+
+	private func trimClipboardItems() {
 		if clipboardItems.count > rememberClippings {
 			clipboardItems = Array(clipboardItems.prefix(rememberClippings))
 		}
-
-		persistItems()
 	}
 
 	func copyToClipboard(_ item: ClipboardItem) {
 		let pasteboard = NSPasteboard.general
 		pasteboard.clearContents()
-		pasteboard.setString(item.content, forType: .string)
+		if let imageData = item.imageData {
+			pasteboard.setData(imageData, forType: .png)
+			if let tiffData = NSImage(data: imageData)?.tiffRepresentation {
+				pasteboard.setData(tiffData, forType: .tiff)
+			}
+		} else {
+			pasteboard.setString(item.content, forType: .string)
+		}
 		lastPasteboardChangeCount = pasteboard.changeCount
 		activeItemId = item.id
 		persistActiveItemId()

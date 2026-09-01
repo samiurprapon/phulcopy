@@ -5,6 +5,7 @@
 //  Created by Samiur Prapon on 31/5/25.
 //
 
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -34,16 +35,32 @@ struct ClipboardItemRow: View {
 
                 // Content
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.displayContent)
-                        .font(.system(size: 13))
-                        .lineLimit(3)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .foregroundColor(.primary)
+                    if let imageData = item.imageData, let image = NSImage(data: imageData) {
+                        HStack(spacing: 8) {
+                            Image(nsImage: image)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 64, height: 48)
+                                .background(Color.black.opacity(0.08))
+                                .clipShape(RoundedRectangle(cornerRadius: 4))
+
+                            Text(item.displayContent)
+                                .font(.system(size: 13))
+                                .lineLimit(2)
+                                .foregroundColor(.primary)
+                        }
+                    } else {
+                        Text(item.displayContent)
+                            .font(.system(size: 13))
+                            .lineLimit(3)
+                            .foregroundColor(.primary)
+                    }
 
                     Text(item.timeAgo)
                         .font(.caption2)
                         .foregroundColor(.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 // Action buttons
                 HStack(spacing: 8) {

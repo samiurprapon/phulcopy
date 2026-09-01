@@ -11,6 +11,19 @@ struct ClipboardItem: Identifiable, Codable, Equatable {
 	let content: String
 	let timestamp: Date
 	var isFavorite: Bool = false
+	let imageData: Data?
+
+	init(
+		content: String,
+		timestamp: Date,
+		isFavorite: Bool = false,
+		imageData: Data? = nil
+	) {
+		self.content = content
+		self.timestamp = timestamp
+		self.isFavorite = isFavorite
+		self.imageData = imageData
+	}
 
 	var displayContent: String {
 		let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
