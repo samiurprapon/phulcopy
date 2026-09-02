@@ -12,17 +12,20 @@ struct ClipboardItem: Identifiable, Codable, Equatable {
 	let timestamp: Date
 	var isFavorite: Bool = false
 	let imageData: Data?
+	let filePaths: [String]?
 
 	init(
 		content: String,
 		timestamp: Date,
 		isFavorite: Bool = false,
-		imageData: Data? = nil
+		imageData: Data? = nil,
+		filePaths: [String]? = nil
 	) {
 		self.content = content
 		self.timestamp = timestamp
 		self.isFavorite = isFavorite
 		self.imageData = imageData
+		self.filePaths = filePaths
 	}
 
 	var displayContent: String {

@@ -5,8 +5,9 @@
 //  Created by Samiur Prapon on 31/5/25.
 //
 
-import SwiftUI
 import Observation
+import SwiftUI
+import UniformTypeIdentifiers
 
 @Observable
 final class ClipboardManager {
@@ -75,7 +76,20 @@ final class ClipboardManager {
 		if pasteboard.changeCount != lastPasteboardChangeCount {
 			lastPasteboardChangeCount = pasteboard.changeCount
 
-			if let image = clipboardImage(from: pasteboard) {
+			let fileURLs = clipboardFileURLs(from: pasteboard)
+			let hasFileRepresentation = pasteboard.types?.contains(.fileURL) == true
+				|| pasteboard.types?.contains(
+					NSPasteboard.PasteboardType("NSFilenamesPboardType")
+				) == true
+			let nonImagePaths = fileURLs
+				.filter { !isImageFile($0) }
+				.map(\.path)
+
+			if !nonImagePaths.isEmpty {
+				addClipboardFiles(paths: nonImagePaths)
+			} else if (!hasFileRepresentation || !fileURLs.isEmpty),
+				let image = clipboardImage(from: pasteboard, fileURL: fileURLs.first)
+			{
 				addClipboardImage(image)
 			} else if let string = pasteboard.string(forType: .string), !string.isEmpty {
 				addClipboardItem(content: string)
@@ -83,9 +97,93 @@ final class ClipboardManager {
 		}
 	}
 
-	private func clipboardImage(from pasteboard: NSPasteboard) -> (data: Data, width: Int, height: Int)? {
+	private func clipboardFileURLs(from pasteboard: NSPasteboard) -> [URL] {
+		func fileURL(from value: String) -> URL? {
+			let cleaned = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(
+				CharacterSet(charactersIn: "\0")
+			))
+			if let url = URL(string: cleaned), url.isFileURL {
+				return url
+			}
+			if NSString(string: cleaned).isAbsolutePath {
+				return URL(fileURLWithPath: cleaned)
+			}
+			return nil
+		}
+
+		let objects = pasteboard.readObjects(
+			forClasses: [NSURL.self],
+			options: [.urlReadingFileURLsOnly: true]
+		) ?? []
+		var urls = objects.compactMap { object -> URL? in
+			guard let url = object as? URL, url.isFileURL else { return nil }
+			return url
+		}
+
+		if urls.isEmpty {
+			urls = pasteboard.pasteboardItems?.compactMap { item in
+				if let value = item.string(forType: .fileURL) {
+					return fileURL(from: value)
+				}
+				guard let data = item.data(forType: .fileURL),
+					let value = String(data: data, encoding: .utf8)
+				else { return nil }
+				return fileURL(from: value)
+			} ?? []
+		}
+
+		if urls.isEmpty,
+			let value = pasteboard.propertyList(forType: .fileURL) as? String,
+			let url = fileURL(from: value)
+		{
+			urls = [url]
+		}
+
+		if urls.isEmpty,
+			let paths = pasteboard.propertyList(
+				forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")
+			) as? [String]
+		{
+			urls = paths.map { URL(fileURLWithPath: $0) }
+		}
+
+		if urls.isEmpty,
+			pasteboard.types?.contains(.fileURL) == true,
+			let paths = pasteboard.string(forType: .string)
+		{
+			urls = paths
+				.components(separatedBy: .newlines)
+				.compactMap(fileURL(from:))
+		}
+
+		return urls
+	}
+
+	private func isImageFile(_ url: URL) -> Bool {
+		// Some PDF metadata can be exposed as renderable image content. PDFs copied
+		// from Finder must remain file clippings rather than rasterized previews.
+		if url.pathExtension.caseInsensitiveCompare("pdf") == .orderedSame {
+			return false
+		}
+
+		if let values = try? url.resourceValues(forKeys: [.contentTypeKey]),
+			let contentType = values.contentType
+		{
+			if contentType.conforms(to: .pdf) { return false }
+			return contentType.conforms(to: .image)
+		}
+
+		return UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true
+	}
+
+	private func clipboardImage(
+		from pasteboard: NSPasteboard,
+		fileURL: URL? = nil
+	) -> (data: Data, width: Int, height: Int)? {
 		let sourceData = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff)
-		let image = sourceData.flatMap(NSImage.init(data:)) ?? NSImage(pasteboard: pasteboard)
+		let image = sourceData.flatMap(NSImage.init(data:))
+			?? fileURL.flatMap { NSImage(contentsOf: $0) }
+			?? NSImage(pasteboard: pasteboard)
 		guard let image,
 			let tiffData = image.tiffRepresentation,
 			let bitmap = NSBitmapImageRep(data: tiffData),
@@ -113,6 +211,24 @@ final class ClipboardManager {
 		persistItems()
 	}
 
+	private func addClipboardFiles(paths: [String]) {
+		guard !privateMode, !paths.isEmpty else { return }
+
+		if clipboardItems.first?.filePaths == paths {
+			return
+		}
+
+		let newItem = ClipboardItem(
+			content: paths.joined(separator: "\n"),
+			timestamp: Date(),
+			filePaths: paths
+		)
+		clipboardItems.insert(newItem, at: 0)
+		activeItemId = newItem.id
+		trimClipboardItems()
+		persistItems()
+	}
+
 	private func addClipboardItem(content: String) {
 		// Private Mode: skip capturing new copies entirely.
 		// (lastPasteboardChangeCount is already advanced in checkClipboard(),
@@ -122,7 +238,10 @@ final class ClipboardManager {
 		}
 
 		// Don't add duplicates
-		if clipboardItems.first?.imageData == nil && clipboardItems.first?.content == content {
+		if clipboardItems.first?.imageData == nil
+			&& clipboardItems.first?.filePaths == nil
+			&& clipboardItems.first?.content == content
+		{
 			return
 		}
 
@@ -151,6 +270,10 @@ final class ClipboardManager {
 			if let tiffData = NSImage(data: imageData)?.tiffRepresentation {
 				pasteboard.setData(tiffData, forType: .tiff)
 			}
+		} else if let filePaths = item.filePaths {
+			let fileURLs = filePaths.map { NSURL(fileURLWithPath: $0) }
+			pasteboard.writeObjects(fileURLs)
+			pasteboard.setString(filePaths.joined(separator: "\n"), forType: .string)
 		} else {
 			pasteboard.setString(item.content, forType: .string)
 		}

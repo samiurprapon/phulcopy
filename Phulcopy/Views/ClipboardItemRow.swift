@@ -50,9 +50,10 @@ struct ClipboardItemRow: View {
                                 .foregroundColor(.primary)
                         }
                     } else {
-                        Text(item.displayContent)
+                        Text(item.filePaths?.joined(separator: "\n") ?? item.displayContent)
                             .font(.system(size: 13))
                             .lineLimit(3)
+                            .truncationMode(.middle)
                             .foregroundColor(.primary)
                     }
 
