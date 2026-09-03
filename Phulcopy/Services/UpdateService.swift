@@ -137,7 +137,7 @@ class UpdateService: ObservableObject {
     }
 
     /// Publishes `downloadProgress` in ~1% steps during the transfer.
-    private func downloadFile(from url: URL, to destinationURL: URL) async throws {
+    nonisolated private func downloadFile(from url: URL, to destinationURL: URL) async throws {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("\(AppConstants.appName)/\(AppConstants.appVersion)", forHTTPHeaderField: "User-Agent")

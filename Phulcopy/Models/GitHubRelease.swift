@@ -57,7 +57,8 @@ struct GitHubRelease: Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case tagName, assets
+        case tagName = "tag_name"
+        case assets
         case htmlUrl = "html_url"
     }
 }

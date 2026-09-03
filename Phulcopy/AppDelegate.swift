@@ -97,15 +97,17 @@ private func setupMenuBar() {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
-            if isPrivate != self.lastPrivateMode {
-                self.updateStatusBarIcon()
-                NotificationCenter.default.post(
-                    name: AppConstants.Notifications.privateModeChanged,
-                    object: nil,
-                    userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
-                )
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
+                if isPrivate != self.lastPrivateMode {
+                    self.updateStatusBarIcon()
+                    NotificationCenter.default.post(
+                        name: AppConstants.Notifications.privateModeChanged,
+                        object: nil,
+                        userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
+                    )
+                }
             }
         }
     }

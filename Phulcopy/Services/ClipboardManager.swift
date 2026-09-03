@@ -77,7 +77,9 @@ final class ClipboardManager {
 	private func startMonitoring() {
 		guard timer == nil else { return }
 		timer = Timer.scheduledTimer(withTimeInterval: AppConstants.Clipboard.pollingInterval, repeats: true) { [weak self] _ in
-			self?.checkClipboard()
+			MainActor.assumeIsolated {
+				self?.checkClipboard()
+			}
 		}
 	}
 
@@ -96,13 +98,15 @@ final class ClipboardManager {
 			object: nil,
 			queue: .main
 		) { [weak self] note in
-			guard let self,
-			      let enabled = note.userInfo?[AppConstants.Notifications.privateModeUserInfoKey] as? Bool else { return }
-			if enabled {
-				self.pauseMonitoring()
-			} else {
-				self.lastPasteboardChangeCount = NSPasteboard.general.changeCount
-				self.startMonitoring()
+			guard let enabled = note.userInfo?[AppConstants.Notifications.privateModeUserInfoKey] as? Bool else { return }
+			MainActor.assumeIsolated {
+				guard let self else { return }
+				if enabled {
+					self.pauseMonitoring()
+				} else {
+					self.lastPasteboardChangeCount = NSPasteboard.general.changeCount
+					self.startMonitoring()
+				}
 			}
 		}
 	}
@@ -364,7 +368,7 @@ final class ClipboardManager {
 
 	/// ImageIO thumbnail path: decodes downsampled (no full-pixel decode, EXIF
 	/// orientation respected). Shared by row thumbnails and file-stack layers.
-	private static func downsampledThumbnail(
+	nonisolated private static func downsampledThumbnail(
 		from source: CGImageSource?,
 		maxPixelSize: Int
 	) -> NSImage? {
@@ -846,14 +850,14 @@ private extension NSPasteboard.PasteboardType {
 
 /// Supplies the counterpart image flavor (PNG <-> TIFF) only when a paste
 /// consumer actually reads it, keeping conversion cost off the click path.
-private final class LazyImageFlavorProvider: NSObject, NSPasteboardItemDataProvider {
+private final nonisolated class LazyImageFlavorProvider: NSObject, NSPasteboardItemDataProvider {
 	private let source: Data
 
 	init(source: Data) {
 		self.source = source
 	}
 
-	nonisolated func pasteboard(
+	func pasteboard(
 		_ pasteboard: NSPasteboard?,
 		item: NSPasteboardItem,
 		provideDataForType type: NSPasteboard.PasteboardType

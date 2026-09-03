@@ -39,3 +39,20 @@ jobs:
           path: build/Build/Products/Debug/
           retention-days: 7
           compression-level: 9
+
+  test:
+    name: Run tests
+    runs-on: macos-latest
+    needs: build
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        run: |
+          xcodebuild test -project Phulcopy.xcodeproj \
+            -scheme Phulcopy \
+            -destination 'platform=macOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-"
