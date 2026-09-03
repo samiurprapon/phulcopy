@@ -25,17 +25,6 @@ fileprivate func normalizedQuery(_ query: String) -> [Character] {
 }
 
 extension String {
-	/// Case-insensitive fuzzy match score for `query`.
-	///
-	/// - Returns: `nil` when `query` is empty/whitespace or is not a
-	///   case-insensitive subsequence of this string. Higher = better;
-	///   `Int.max` means exact (case-insensitive) equality.
-	/// - Note: Normalizes the query itself. When scoring many candidates,
-	///   prefer `fuzzyFilter`, which normalizes once and uses the fast path.
-	func fuzzyScore(_ query: String) -> Int? {
-		score(against: normalizedQuery(query))
-	}
-
 	/// Fast scorer against an already-normalized query (`[Character]`,
 	/// lowercased) — avoids re-normalizing the query for every candidate.
 	///

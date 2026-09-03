@@ -9,7 +9,7 @@
 ## 🚀 Features
 
 * 📋 **Clipboard History**
-  Automatically tracks and stores your copied text.
+  Automatically tracks and stores copied text, images, and file paths.
 
 * 🌗 **Dark & Light Mode Support**
   Adapts seamlessly to macOS appearance settings.

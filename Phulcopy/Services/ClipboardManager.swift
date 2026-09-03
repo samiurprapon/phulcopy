@@ -1,12 +1,13 @@
-//
-//  ClipboardManager.swift
-//  Phulcopy
-//
-//  Created by Samiur Prapon on 31/5/25.
-//
+/*
+ ClipboardManager.swift
+ Phulcopy
 
-import SwiftUI
+ Created by Samiur Prapon on 31/5/25.
+*/
+
+import ImageIO
 import Observation
+import SwiftUI
 
 @Observable
 final class ClipboardManager {
@@ -16,25 +17,62 @@ final class ClipboardManager {
 
 	@ObservationIgnored private var lastPasteboardChangeCount: Int = 0
 	@ObservationIgnored private var timer: Timer?
-	@ObservationIgnored private var lastPrivateMode: Bool = false
 	@ObservationIgnored private var privateModeObserver: NSObjectProtocol?
 
 	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
+	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.maxStorageMB) private var maxStorageMB: Int = AppConstants.Storage.defaultMaxStorageMB
 
 	/// Shared coders — allocated once. All encode/decode happens on the main
 	/// thread (timer + UI actions), so sharing a single instance is safe.
 	@ObservationIgnored private static let encoder = JSONEncoder()
 	@ObservationIgnored private static let decoder = JSONDecoder()
 
+	/// Decoded row thumbnails, keyed by item id — rows must not decode image
+	/// bytes on every body evaluation.
+	@ObservationIgnored private let imageCache = NSCache<NSUUID, NSImage>()
+
+	/// Decode-finish counters, keyed by item id / file path. Observable on
+	/// purpose: NSCache is not, so bumping these is what re-renders a row after
+	/// its background decode lands.
+	private var thumbnailVersions: [UUID: Int] = [:]
+	private var pathThumbnailVersions: [String: Int] = [:]
+
+	/// In-flight and failed-decode guards — the failed set stops broken payloads
+	/// from being re-requested on every body evaluation.
+	@ObservationIgnored private var pendingThumbnails: Set<UUID> = []
+	@ObservationIgnored private var pendingPathThumbnails: Set<String> = []
+	@ObservationIgnored private var failedThumbnails: Set<UUID> = []
+	@ObservationIgnored private var failedPathThumbnails: Set<String> = []
+
+	/// The pasteboard does not retain data providers, so recent ones are kept
+	/// alive here in case a consumer still requests the lazy flavor.
+	@ObservationIgnored private var flavorProviders: [LazyImageFlavorProvider] = []
+
+	/// File icons for row rendering — NSWorkspace.icon(forFile:) hits disk per
+	/// call, so results are cached by path (custom per-file icons are possible,
+	/// so keying by extension would be wrong).
+	@ObservationIgnored private let fileIconCache = NSCache<NSString, NSImage>()
+
+	/// Downsampled previews for image-file rows (stack layers), cached by path.
+	@ObservationIgnored private let fileThumbnailCache = NSCache<NSString, NSImage>()
+
+	/// Referenced-set snapshot from the last orphan sweep — skips directory
+	/// listings on persists that changed no image references.
+	@ObservationIgnored private var lastSweptImageFileNames: Set<String>?
+
+	/// Pending debounced persist (see persistItems()).
+	@ObservationIgnored private var persistTask: Task<Void, Never>?
+
 	init() {
 		loadSavedItems()
-		lastPrivateMode = privateMode
 		if !privateMode {
 			startMonitoring()
 		}
 		observePrivateMode()
 	}
+
+	// MARK: - Polling
 
 	private func startMonitoring() {
 		guard timer == nil else { return }
@@ -75,46 +113,378 @@ final class ClipboardManager {
 		if pasteboard.changeCount != lastPasteboardChangeCount {
 			lastPasteboardChangeCount = pasteboard.changeCount
 
-			if let string = pasteboard.string(forType: .string), !string.isEmpty {
+			// Reference-first dispatch: files are captured as path references
+			// (never rasterized), pasteboard image flavors keep their original
+			// bytes, everything else falls back to plain text.
+			let paths = clipboardFileURLs(from: pasteboard).map(\.path)
+
+			if !paths.isEmpty {
+				addClipboardFiles(paths: paths)
+			} else if Self.containsImageFlavors(pasteboard),
+				let image = clipboardImage(from: pasteboard)
+			{
+				addClipboardImage(image)
+			} else if let string = pasteboard.string(forType: .string), !string.isEmpty {
 				addClipboardItem(content: string)
 			}
 		}
 	}
 
-	private func addClipboardItem(content: String) {
-		// Private Mode: skip capturing new copies entirely.
-		// (lastPasteboardChangeCount is already advanced in checkClipboard(),
-		//  so this content will not be retro-captured when Private Mode turns OFF.)
-		if privateMode {
+	// MARK: - Capture & Dedup
+
+	private static func containsFileFlavors(_ pasteboard: NSPasteboard) -> Bool {
+		guard let types = pasteboard.types else { return false }
+		return types.contains(.fileURL) || types.contains(.legacyFilenames)
+	}
+
+	private static func containsImageFlavors(_ pasteboard: NSPasteboard) -> Bool {
+		guard let types = pasteboard.types else { return false }
+		return types.contains(.png) || types.contains(.tiff)
+	}
+
+	private func clipboardFileURLs(from pasteboard: NSPasteboard) -> [URL] {
+		// Cheap exit for the common case (text/password copies): probing file
+		// URLs via readObjects is not free, so only run it when file flavors exist.
+		guard Self.containsFileFlavors(pasteboard) else { return [] }
+
+		func fileURL(from value: String) -> URL? {
+			let cleaned = value.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(
+				CharacterSet(charactersIn: "\0")
+			))
+			if let url = URL(string: cleaned), url.isFileURL {
+				return url
+			}
+			if NSString(string: cleaned).isAbsolutePath {
+				return URL(fileURLWithPath: cleaned)
+			}
+			return nil
+		}
+
+		let objects = pasteboard.readObjects(
+			forClasses: [NSURL.self],
+			options: [.urlReadingFileURLsOnly: true]
+		) ?? []
+		var urls = objects.compactMap { object -> URL? in
+			guard let url = object as? URL, url.isFileURL else { return nil }
+			return url
+		}
+
+		if urls.isEmpty {
+			urls = pasteboard.pasteboardItems?.compactMap { item in
+				if let value = item.string(forType: .fileURL) {
+					return fileURL(from: value)
+				}
+				guard let data = item.data(forType: .fileURL),
+					let value = String(data: data, encoding: .utf8)
+				else { return nil }
+				return fileURL(from: value)
+			} ?? []
+		}
+
+		if urls.isEmpty,
+			let paths = pasteboard.propertyList(forType: .legacyFilenames) as? [String]
+		{
+			urls = paths.map { URL(fileURLWithPath: $0) }
+		}
+
+		return urls
+	}
+
+	/// Verbatim image capture: pasteboard bytes are stored as-is — no decode,
+	/// no re-encode. Dimensions are read from the image header only.
+	private struct CapturedImage {
+		let data: Data
+		let width: Int
+		let height: Int
+	}
+
+	private func clipboardImage(from pasteboard: NSPasteboard) -> CapturedImage? {
+		guard let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) else {
+			return nil
+		}
+		let size = Self.imagePixelSize(of: data)
+		return CapturedImage(data: data, width: size.width, height: size.height)
+	}
+
+	private static func imagePixelSize(of data: Data) -> (width: Int, height: Int) {
+		if let source = CGImageSourceCreateWithData(data as CFData, nil),
+			let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+			let width = properties[kCGImagePropertyPixelWidth] as? Int,
+			let height = properties[kCGImagePropertyPixelHeight] as? Int
+		{
+			return (width, height)
+		}
+		// Fallback: decode just enough to read dimensions.
+		if let bitmap = NSBitmapImageRep(data: data), bitmap.pixelsWide > 0 {
+			return (bitmap.pixelsWide, bitmap.pixelsHigh)
+		}
+		return (0, 0)
+	}
+
+	private func addClipboardImage(_ image: CapturedImage) {
+		// Duplicate against the most recent item only.
+		if let first = clipboardItems.first,
+			first.isImageItem,
+			imageDataPayload(for: first) == image.data
+		{
 			return
 		}
 
-		// Don't add duplicates
-		if clipboardItems.first?.content == content {
+		// Persist the payload once on disk; inline bytes are only a fallback
+		// when the store is unwritable (a capture is never lost).
+		let fileName = ClipboardImageStore.write(image.data)
+		let newItem = ClipboardItem(
+			content: ClipboardItem.imageCaption(width: image.width, height: image.height),
+			timestamp: Date(),
+			imageData: fileName == nil ? image.data : nil,
+			imageFileName: fileName
+		)
+		insert(newItem)
+		// Warm the thumbnail now so the first popover open after a copy is free.
+		requestThumbnail(for: newItem)
+	}
+
+	private func addClipboardFiles(paths: [String]) {
+		guard !paths.isEmpty else { return }
+
+		// Duplicate against the most recent item only.
+		if clipboardItems.first?.filePaths == paths {
+			return
+		}
+
+		let newItem = ClipboardItem(
+			content: paths.joined(separator: "\n"),
+			timestamp: Date(),
+			filePaths: paths
+		)
+		insert(newItem)
+	}
+
+	private func addClipboardItem(content: String) {
+		// Don't add duplicates. The image check prevents an image item's caption
+		// (e.g. "Image 3024 x 1964") from swallowing a literal text copy of it.
+		if let first = clipboardItems.first,
+			!first.isImageItem,
+			first.filePaths == nil,
+			first.content == content
+		{
 			return
 		}
 
 		let newItem = ClipboardItem(content: content, timestamp: Date())
+		insert(newItem)
+	}
+
+	/// Shared capture tail for all item kinds.
+	///
+	/// Private Mode: skip capturing new copies entirely.
+	/// (lastPasteboardChangeCount is already advanced in checkClipboard(),
+	///  so this content will not be retro-captured when Private Mode turns OFF.)
+	private func insert(_ newItem: ClipboardItem) {
+		guard !privateMode else { return }
+
 		clipboardItems.insert(newItem, at: 0)
 
-		// Mark the new item as active since it's the current clipboard content
 		activeItemId = newItem.id
 
-		// Limit the number of items
-		if clipboardItems.count > rememberClippings {
-			clipboardItems = Array(clipboardItems.prefix(rememberClippings))
-		}
+		trimClipboardItems()
+
+		// Every capture adds bytes (text/file items included), so enforcement
+		// runs on all of them.
+		enforceStorageLimit()
 
 		persistItems()
 	}
 
+	private func trimClipboardItems() {
+		if clipboardItems.count > rememberClippings {
+			clipboardItems = Array(clipboardItems.prefix(rememberClippings))
+		}
+	}
+
+	// MARK: - Image payload access
+
+	/// Single read accessor for an item's image bytes — inline fallback first,
+	/// then the on-disk store.
+	func imageDataPayload(for item: ClipboardItem) -> Data? {
+		item.imageData ?? item.imageFileName.flatMap(ClipboardImageStore.read(fileName:))
+	}
+
+	/// Decoded thumbnail for row rendering, cached by item id — downsampled to
+	/// ~128px so the cache holds kilobytes per item, never the full-res bitmap.
+	///
+	/// Cache miss decodes OFF the main thread (synchronous row-path decode was
+	/// the 6.5 s severe hang in profiling: first HEIF/PNG touch drags codec
+	/// cold-init along). Returns nil on the first pass; the version bump in the
+	/// decode completion re-renders the row with the cached thumbnail.
+	func image(for item: ClipboardItem) -> NSImage? {
+		_ = thumbnailVersions[item.id] // registers observation for the row
+		if let cached = imageCache.object(forKey: item.id as NSUUID) {
+			return cached
+		}
+		requestThumbnail(for: item)
+		return nil
+	}
+
+	/// Decodes the item's payload into the thumbnail cache on a utility queue.
+	private func requestThumbnail(for item: ClipboardItem) {
+		let id = item.id
+		guard !pendingThumbnails.contains(id), !failedThumbnails.contains(id)
+		else { return }
+		pendingThumbnails.insert(id)
+
+		Task.detached(priority: .utility) {
+			// Payload read stays off the main thread too — the full-file read
+			// there was a per-miss scroll hitch. (Inline of imageDataPayload:
+			// the instance method would hop back to the caller's actor.)
+			let data = item.imageData
+				?? item.imageFileName.flatMap(ClipboardImageStore.read(fileName:))
+			guard let data else {
+				await MainActor.run {
+					self.pendingThumbnails.remove(id)
+					self.failedThumbnails.insert(id)
+				}
+				return
+			}
+			let thumbnail = Self.downsampledThumbnail(
+				from: CGImageSourceCreateWithData(data as CFData, nil),
+				maxPixelSize: 128
+			)
+			await MainActor.run {
+				self.pendingThumbnails.remove(id)
+				if let thumbnail {
+					self.imageCache.setObject(thumbnail, forKey: id as NSUUID)
+					self.thumbnailVersions[id, default: 0] += 1
+				} else {
+					self.failedThumbnails.insert(id)
+				}
+			}
+		}
+	}
+
+	/// ImageIO thumbnail path: decodes downsampled (no full-pixel decode, EXIF
+	/// orientation respected). Shared by row thumbnails and file-stack layers.
+	private static func downsampledThumbnail(
+		from source: CGImageSource?,
+		maxPixelSize: Int
+	) -> NSImage? {
+		let options: [CFString: Any] = [
+			kCGImageSourceCreateThumbnailFromImageAlways: true,
+			kCGImageSourceCreateThumbnailWithTransform: true,
+			kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+		]
+		guard let source,
+			let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+		else { return nil }
+		return NSImage(
+			cgImage: cgImage,
+			size: NSSize(width: cgImage.width, height: cgImage.height)
+		)
+	}
+
+	/// File icon for row rendering, cached by path. Sized for the 44x34 file
+	/// stack layer so it is never upscaled at draw time. Main-thread only,
+	/// same contract as image(for:).
+	func fileIcon(for path: String) -> NSImage {
+		if let cached = fileIconCache.object(forKey: path as NSString) {
+			return cached
+		}
+		let icon = NSWorkspace.shared.icon(forFile: path)
+		icon.size = NSSize(width: 44, height: 44)
+		fileIconCache.setObject(icon, forKey: path as NSString)
+		return icon
+	}
+
+	/// Downsampled preview for image files, decoded once via ImageIO's
+	/// thumbnail path (no full-pixel decode, EXIF orientation respected).
+	/// Returns nil for non-image or missing files. Decodes off the main thread
+	/// like image(for:) — same version-bump re-render contract.
+	func fileThumbnail(for path: String) -> NSImage? {
+		_ = pathThumbnailVersions[path] // registers observation for the row
+		if let cached = fileThumbnailCache.object(forKey: path as NSString) {
+			return cached
+		}
+		requestPathThumbnail(for: path)
+		return nil
+	}
+
+	/// Decodes an image-file preview into the cache on a utility queue.
+	private func requestPathThumbnail(for path: String) {
+		guard !pendingPathThumbnails.contains(path), !failedPathThumbnails.contains(path)
+		else { return }
+		pendingPathThumbnails.insert(path)
+
+		Task.detached(priority: .utility) {
+			let thumbnail = Self.downsampledThumbnail(
+				from: CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+				maxPixelSize: 128
+			)
+			await MainActor.run {
+				self.pendingPathThumbnails.remove(path)
+				if let thumbnail {
+					self.fileThumbnailCache.setObject(thumbnail, forKey: path as NSString)
+					self.pathThumbnailVersions[path, default: 0] += 1
+				} else {
+					self.failedPathThumbnails.insert(path)
+				}
+			}
+		}
+	}
+
+	// MARK: - Copying & Favorites
+
 	func copyToClipboard(_ item: ClipboardItem) {
 		let pasteboard = NSPasteboard.general
 		pasteboard.clearContents()
-		pasteboard.setString(item.content, forType: .string)
+		if item.isImageItem, let data = imageDataPayload(for: item) {
+			writeImageToPasteboard(data, onto: pasteboard)
+		} else if let filePaths = item.filePaths {
+			// Paste the real files (Finder semantics); the path string is a
+			// compatibility extra for apps that only read text.
+			let fileURLs = filePaths.map { NSURL(fileURLWithPath: $0) }
+			pasteboard.writeObjects(fileURLs)
+			pasteboard.setString(filePaths.joined(separator: "\n"), forType: .string)
+		} else {
+			pasteboard.setString(item.content, forType: .string)
+		}
 		lastPasteboardChangeCount = pasteboard.changeCount
 		activeItemId = item.id
 		persistActiveItemId()
+	}
+
+	/// Writes image bytes as-is (no re-encode). The counterpart flavor is
+	/// supplied lazily via a data provider, so PNG <-> TIFF conversion happens
+	/// only if a consumer actually requests it.
+	private func writeImageToPasteboard(_ data: Data, onto pasteboard: NSPasteboard) {
+		let pasteboardItem = NSPasteboardItem()
+
+		if let format = Self.imageFormat(of: data) {
+			pasteboardItem.setData(data, forType: format)
+			let counterpart: NSPasteboard.PasteboardType = format == .png ? .tiff : .png
+			let provider = LazyImageFlavorProvider(source: data)
+			pasteboardItem.setDataProvider(provider, forTypes: [counterpart])
+			retainFlavorProvider(provider)
+		} else if let tiffData = NSImage(data: data)?.tiffRepresentation {
+			// Unknown byte format — let NSImage interpret it once.
+			pasteboardItem.setData(tiffData, forType: .tiff)
+		}
+
+		pasteboard.writeObjects([pasteboardItem])
+	}
+
+	private static func imageFormat(of data: Data) -> NSPasteboard.PasteboardType? {
+		guard data.count >= 4 else { return nil }
+		let magic = [UInt8](data.prefix(4))
+		if magic == [0x89, 0x50, 0x4E, 0x47] { return .png }
+		if magic == [0x49, 0x49, 0x2A, 0x00] || magic == [0x4D, 0x4D, 0x00, 0x2A] { return .tiff }
+		return nil
+	}
+
+	private func retainFlavorProvider(_ provider: LazyImageFlavorProvider) {
+		flavorProviders.append(provider)
+		if flavorProviders.count > 5 {
+			flavorProviders.removeFirst(flavorProviders.count - 5)
+		}
 	}
 
 	/// Copies a generated password to the pasteboard AND saves it to Favorites.
@@ -177,8 +547,46 @@ final class ClipboardManager {
 		persistItems()
 	}
 
-	/// Full persist: encodes both arrays AND the active id. Use when the arrays mutated.
+	// MARK: - Persistence
+
+	/// Full persist, debounced: bursts of captures coalesce into one encode+write
+	/// (the per-copy synchronous persist was a recurring ~300 ms main-thread stall
+	/// in profiling). Called from every mutation path.
 	private func persistItems() {
+		persistTask?.cancel()
+		persistTask = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(1))
+			guard !Task.isCancelled else { return }
+			self?.persistDebounced()
+		}
+	}
+
+	/// Debounced-path persist: snapshot on the main thread, then encode + write
+	/// + sweep off it — the full-history encode could land mid-scroll after any
+	/// mutation. (Local encoder: the shared static one is not Sendable.)
+	private func persistDebounced() {
+		persistActiveItemId()
+		let items = clipboardItems
+		let favorites = favoriteItems
+		let sweep = sweepOrphanImages()
+		Task.detached(priority: .utility) {
+			let encoder = JSONEncoder()
+			if let encoded = try? encoder.encode(items) {
+				UserDefaults.standard.set(encoded, forKey: "clipboardItems")
+			}
+			if let encoded = try? encoder.encode(favorites) {
+				UserDefaults.standard.set(encoded, forKey: "favoriteItems")
+			}
+			if let sweep {
+				ClipboardImageStore.sweep(keepingReferenced: sweep)
+			}
+		}
+	}
+
+	/// Immediate synchronous persist — init-time writes and app termination
+	/// must not wait out the debounce window (and a detached task would not
+	/// survive termination).
+	private func persistItemsNow() {
 		if let encoded = try? Self.encoder.encode(clipboardItems) {
 			UserDefaults.standard.set(encoded, forKey: "clipboardItems")
 		}
@@ -186,6 +594,161 @@ final class ClipboardManager {
 			UserDefaults.standard.set(encoded, forKey: "favoriteItems")
 		}
 		persistActiveItemId()
+		if let sweep = sweepOrphanImages() {
+			ClipboardImageStore.sweep(keepingReferenced: sweep)
+		}
+	}
+
+	/// Flushes any pending debounced persist (call from applicationWillTerminate).
+	func flushPersist() {
+		persistTask?.cancel()
+		persistTask = nil
+		persistItemsNow()
+	}
+
+	/// Deletes stored image payloads no item references anymore. persistItems is
+	/// the single mutation funnel, so this covers trim, delete, clear and
+	/// un-favoriting. (Favorites share the item's id and file name.)
+	///
+	/// The referenced set is compared against the last sweep — text-only
+	/// captures leave it unchanged, so no directory listing runs for them.
+	/// Returns the set when a sweep is due, nil to skip.
+	private func sweepOrphanImages() -> Set<String>? {
+		var referenced = Set<String>()
+		for item in clipboardItems + favoriteItems {
+			if let fileName = item.imageFileName {
+				referenced.insert(fileName)
+			}
+		}
+		guard referenced != lastSweptImageFileNames else { return nil }
+		lastSweptImageFileNames = referenced
+		return referenced
+	}
+
+	// MARK: - Storage limit
+
+	/// Total bytes held by image payloads: files in the store plus any inline
+	/// fallback bytes still living in UserDefaults.
+	func usedImageStorageBytes() -> Int64 {
+		var total = ClipboardImageStore.totalBytes()
+		for item in clipboardItems + favoriteItems {
+			if let data = item.imageData {
+				total += Int64(data.count)
+			}
+		}
+		return total
+	}
+
+	/// Per-category usage for the Settings breakdown. Image payloads are
+	/// measured on disk; history and favorites are measured as their encoded
+	/// plist footprint. Categories sum to the capped overall usage.
+	///
+	/// Counts intentionally mirror byte semantics: a favorited text item
+	/// contributes to both `textCount` and `favoritesCount`, just as its
+	/// bytes contribute to both categories.
+	func storageBreakdown() -> StorageBreakdown {
+		var filesBytes: Int64 = 0
+		var textBytes: Int64 = 0
+		var filesCount = 0
+		var textCount = 0
+		for item in clipboardItems {
+			if item.filePaths != nil {
+				filesBytes += Self.encodedLength(of: item)
+				filesCount += 1
+			} else if !item.isImageItem {
+				textBytes += Self.encodedLength(of: item)
+				textCount += 1
+			}
+		}
+
+		let favoritesBytes = Int64((try? Self.encoder.encode(favoriteItems))?.count ?? 0)
+
+		// A favorited image lives in both arrays with the same id (and the
+		// same on-disk file), so count distinct clippings once.
+		let imageIds = Set((clipboardItems + favoriteItems).filter { $0.isImageItem }.map(\.id))
+
+		return StorageBreakdown(
+			imagesBytes: usedImageStorageBytes(),
+			filesBytes: filesBytes,
+			textBytes: textBytes,
+			favoritesBytes: favoritesBytes,
+			imagesCount: imageIds.count,
+			filesCount: filesCount,
+			textCount: textCount,
+			favoritesCount: favoriteItems.count
+		)
+	}
+
+	private static func encodedLength(of item: ClipboardItem) -> Int64 {
+		Int64((try? encoder.encode(item))?.count ?? 0)
+	}
+
+	struct StorageBreakdown: Equatable {
+		let imagesBytes: Int64
+		let filesBytes: Int64
+		let textBytes: Int64
+		let favoritesBytes: Int64
+		var imagesCount = 0
+		var filesCount = 0
+		var textCount = 0
+		var favoritesCount = 0
+
+		var usedBytes: Int64 {
+			imagesBytes + filesBytes + textBytes + favoritesBytes
+		}
+	}
+
+	/// Called by Settings when the storage cap changes — re-runs enforcement
+	/// (evicting newly-over-cap items) and persists the result.
+	func applyStorageLimit() {
+		if enforceStorageLimit() {
+			persistItems()
+		}
+	}
+
+	/// Evicts the oldest non-favorite items of any kind until overall usage
+	/// (images + history + favorites) fits the cap. Favorites are protected —
+	/// if they alone exceed the cap, nothing is evicted and the usage readout
+	/// simply shows the excess. Callers persist, so the orphan sweep deletes
+	/// any now-unreferenced image files.
+	///
+	/// Returns true when at least one item was evicted.
+	@discardableResult
+	private func enforceStorageLimit() -> Bool {
+		let cap = Int64(maxStorageMB) * 1_000_000
+		var used = storageBreakdown().usedBytes
+		guard used > cap else { return false }
+
+		// Oldest first: clipboardItems is newest-first.
+		var evictIds = Set<UUID>()
+		for item in clipboardItems.reversed() {
+			guard used > cap else { break }
+			guard !item.isFavorite else { continue }
+
+			used -= footprint(of: item)
+			evictIds.insert(item.id)
+		}
+
+		guard !evictIds.isEmpty else { return false }
+
+		clipboardItems.removeAll { evictIds.contains($0.id) }
+		if let activeId = activeItemId, evictIds.contains(activeId) {
+			activeItemId = nil
+		}
+		return true
+	}
+
+	/// Bytes an item contributes to overall usage: stored image payload for
+	/// image items, encoded plist footprint for text/file items.
+	private func footprint(of item: ClipboardItem) -> Int64 {
+		if item.isImageItem {
+			var bytes = item.imageFileName.map { ClipboardImageStore.fileSize(fileName: $0) } ?? 0
+			if let data = item.imageData {
+				bytes += Int64(data.count)
+			}
+			return bytes
+		}
+		return Self.encodedLength(of: item)
 	}
 
 	/// Cheap persist: writes only the active id. Use when only the highlighted row changed.
@@ -208,23 +771,108 @@ final class ClipboardManager {
 		{
 			favoriteItems = items
 		}
-		// Load active item ID
 		if let activeIdString = UserDefaults.standard.string(forKey: "activeItemId"),
 			let activeId = UUID(uuidString: activeIdString)
 		{
 			activeItemId = activeId
 		}
+
+		// Runs after everything is decoded (persistItems below also writes the
+		// active id, which must already be loaded at that point).
+		migrateInlineImagesToDisk()
+
+		// Handles a cap lowered while the app was not running.
+		if enforceStorageLimit() {
+			persistItemsNow()
+		}
+
+		// Warm the visible window's thumbnails off the first-render path —
+		// cold-launch HEIF/PNG decode on the main thread was the biggest hang
+		// in profiling. Fixed window of 50 = the default display limit;
+		// scroll-past items decode lazily via image(for:).
+		for item in clipboardItems.prefix(AppConstants.Clipboard.defaultDisplayLimit) {
+			if item.isImageItem {
+				requestThumbnail(for: item)
+			} else if let path = item.filePaths?.first {
+				requestPathThumbnail(for: path)
+			}
+		}
+	}
+
+	/// One-time migration: moves inline image payloads (pre-disk-store builds)
+	/// into ClipboardImageStore so the plist holds metadata only. Failed writes
+	/// stay inline and retry on the next launch. Runs in init before any UI
+	/// observes, so rows never see a half-migrated state.
+	private func migrateInlineImagesToDisk() {
+		var didMigrate = false
+
+		for index in clipboardItems.indices {
+			guard let data = clipboardItems[index].imageData,
+				let fileName = ClipboardImageStore.write(data)
+			else { continue }
+			clipboardItems[index].imageFileName = fileName
+			clipboardItems[index].imageData = nil
+			didMigrate = true
+		}
+
+		for index in favoriteItems.indices {
+			guard let data = favoriteItems[index].imageData,
+				let fileName = ClipboardImageStore.write(data)
+			else { continue }
+			favoriteItems[index].imageFileName = fileName
+			favoriteItems[index].imageData = nil
+			didMigrate = true
+		}
+
+		if didMigrate { persistItemsNow() }
 	}
 
 	func deleteItem(_ item: ClipboardItem) {
-		clipboardItems.removeAll { $0.id == item.id } // remove from clipboard
-		favoriteItems.removeAll { $0.id == item.id } // remove from favorites
+		clipboardItems.removeAll { $0.id == item.id }
+		favoriteItems.removeAll { $0.id == item.id }
 
-		// Clear active item if it was deleted
 		if activeItemId == item.id {
 			activeItemId = nil
 		}
 
 		persistItems()
+	}
+}
+
+private extension NSPasteboard.PasteboardType {
+	/// Legacy Finder file-list flavor still written by some apps.
+	static let legacyFilenames = NSPasteboard.PasteboardType("NSFilenamesPboardType")
+}
+
+/// Supplies the counterpart image flavor (PNG <-> TIFF) only when a paste
+/// consumer actually reads it, keeping conversion cost off the click path.
+private final class LazyImageFlavorProvider: NSObject, NSPasteboardItemDataProvider {
+	private let source: Data
+
+	init(source: Data) {
+		self.source = source
+	}
+
+	nonisolated func pasteboard(
+		_ pasteboard: NSPasteboard?,
+		item: NSPasteboardItem,
+		provideDataForType type: NSPasteboard.PasteboardType
+	) {
+		guard let converted = convertedData(for: type) else { return }
+		item.setData(converted, forType: type)
+	}
+
+	private func convertedData(for type: NSPasteboard.PasteboardType) -> Data? {
+		guard let image = NSImage(data: source) else { return nil }
+		if type == .tiff {
+			return image.tiffRepresentation
+		}
+		if type == .png {
+			guard let tiffData = image.tiffRepresentation,
+				let bitmap = NSBitmapImageRep(data: tiffData)
+			else { return nil }
+			return bitmap.representation(using: .png, properties: [:])
+		}
+		return nil
 	}
 }

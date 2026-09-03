@@ -1,9 +1,9 @@
-//
-//  MainView.swift
-//  Phulcopy
-//
-//  Created by Samiur Prapon on 31/5/25.
-//
+/*
+ MainView.swift
+ Phulcopy
+
+ Created by Samiur Prapon on 31/5/25.
+*/
 
 import AppKit
 import Foundation
@@ -13,7 +13,7 @@ struct MainView: View {
     @Environment(ClipboardManager.self) private var clipboardManager
     @State private var selectedTab = 0
     @State private var showingSettings = false
-    @AppStorage("displayClippings") private var displayClippings: Int = 50
+    @AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
     @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
     @AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
     @AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
@@ -22,6 +22,10 @@ struct MainView: View {
     // tab's store so Clipboard and Favorites keep independent queries.
     @State private var clipboardSearchText: String = ""
     @State private var favoritesSearchText: String = ""
+    // Rows rendered so far; grows by loadChunkSize as the sentinel row
+    // (bottom of the LazyVStack) scrolls into view. Never shrinks —
+    // it's just a prefix cap over an already-lazy stack.
+    @State private var visibleCount = AppConstants.Clipboard.loadChunkSize
     // Controlled focus so the field never auto-grabs firstResponder when the
     // popover opens — it is focused only when the user clicks it.
     // (FocusState takes no initial value; Bool defaults to unfocused.)
@@ -55,14 +59,14 @@ struct MainView: View {
         .animation(.easeInOut(duration: 0.25), value: showingSettings)
     }
 
+    // MARK: - Layout
+
     private var mainClipboardView: some View {
         VStack(spacing: 0) {
-            // Header with app icon and title
             HStack {
                 Image("Phulcopy")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    // set background color to dark
                     .background(Color(NSColor.controlBackgroundColor))
                     .frame(width: 24, height: 24)
                     .font(.title2)
@@ -73,7 +77,6 @@ struct MainView: View {
 
                 Spacer()
 
-                // Private Mode quick toggle
                 Button {
                     privateMode.toggle()
                 } label: {
@@ -84,7 +87,6 @@ struct MainView: View {
                 .buttonStyle(.borderless)
                 .help(privateMode ? "Private Mode is ON — copies are not being captured" : "Private Mode is OFF")
 
-                // Settings button
                 Button(action: {
                     showingSettings = true
                 }) {
@@ -98,7 +100,6 @@ struct MainView: View {
             .padding(.vertical, 12)
             .background(Color(NSColor.controlBackgroundColor))
 
-            // Tab Picker
             Picker("", selection: $selectedTab) {
                 Text("Clipboard").tag(0)
                 Text("Generate").tag(1)
@@ -113,7 +114,6 @@ struct MainView: View {
                 searchBar
             }
 
-            // Content based on selected tab
             Group {
                 switch selectedTab {
                 case 0:
@@ -134,7 +134,6 @@ struct MainView: View {
 
             Divider()
 
-            // Bottom controls
             HStack(spacing: 12) {
                 Button("Clear") {
                     clipboardManager.clearClipboard()
@@ -171,6 +170,8 @@ struct MainView: View {
         }
     }
 
+    // MARK: - Search
+
     /// Active query for the currently visible searchable tab (Clipboard or Favorites).
     private var searchText: String {
         selectedTab == 2 ? favoritesSearchText : clipboardSearchText
@@ -189,14 +190,15 @@ struct MainView: View {
 
     /// Clipboard items after fuzzy filtering. Cap applied AFTER filtering so the
     /// search sees every stored item, not just the first `displayClippings`.
+    /// The visible-count chunk keeps first render cheap; it grows on scroll.
     private var filteredClipboardItems: [ClipboardItem] {
-        fuzzyFilter(clipboardManager.clipboardItems, query: clipboardSearchText, limit: displayClippings)
+        fuzzyFilter(clipboardManager.clipboardItems, query: clipboardSearchText, limit: min(displayClippings, visibleCount))
     }
 
-    /// Favorite items after fuzzy filtering. Favorites were never capped; keep
-    /// them uncapped in both modes.
+    /// Favorite items after fuzzy filtering, chunked on scroll like the
+    /// clipboard list (no upper cap — `Int.max` sentinel cap).
     private var filteredFavoriteItems: [ClipboardItem] {
-        fuzzyFilter(clipboardManager.favoriteItems, query: favoritesSearchText)
+        fuzzyFilter(clipboardManager.favoriteItems, query: favoritesSearchText, limit: visibleCount)
     }
 
     private var searchBar: some View {
@@ -265,67 +267,64 @@ struct MainView: View {
         .padding(40)
     }
 
+    // MARK: - Tabs
+
     private var clipboardTab: some View {
-        ScrollView {
-            LazyVStack(spacing: 4) {
-                if clipboardManager.clipboardItems.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: "clipboard")
-                            .font(.largeTitle)
-                            .foregroundColor(.secondary)
-                        Text("No clipboard items yet")
-                            .font(.headline)
-                            .foregroundColor(.secondary)
-                        Text("Copy something to get started")
-                            .font(.subheadline)
-                            .foregroundColor(.primary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(40)
-                } else if filteredClipboardItems.isEmpty {
-                    emptySearchState()
-                } else {
-                    ForEach(
-                        Array(filteredClipboardItems.enumerated()),
-                        id: \.element.id
-                    ) { index, item in
-                        ClipboardItemRow(
-                            item: item,
-                            index: index,
-                            isActive: clipboardManager.activeItemId == item.id
-                        )
-                        .equatable()
-                    }
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-        }
+        itemTab(
+            source: clipboardManager.clipboardItems,
+            filtered: filteredClipboardItems,
+            cap: displayClippings,
+            emptyIcon: "clipboard",
+            emptyTitle: "No clipboard items yet",
+            emptyHint: "Copy something to get started"
+        )
     }
 
     private var favoritesTab: some View {
+        itemTab(
+            source: clipboardManager.favoriteItems,
+            filtered: filteredFavoriteItems,
+            cap: .max,
+            emptyIcon: "star",
+            emptyTitle: "No favorites yet",
+            emptyHint: "Star items from clipboard to add them here"
+        )
+    }
+
+    /// Shared list for the Clipboard and Favorites tabs: empty-source state,
+    /// no-search-match state, then the filtered rows. Rows render in
+    /// `visibleCount` chunks; the sentinel below the ForEach grows the chunk
+    /// as it scrolls in, until `cap` is reached.
+    private func itemTab(
+        source: [ClipboardItem],
+        filtered: [ClipboardItem],
+        cap: Int,
+        emptyIcon: String,
+        emptyTitle: String,
+        emptyHint: String
+    ) -> some View {
         ScrollView {
             LazyVStack(spacing: 4) {
-                if clipboardManager.favoriteItems.isEmpty {
+                if source.isEmpty {
                     VStack(spacing: 12) {
-                        Image(systemName: "star")
+                        Image(systemName: emptyIcon)
                             .font(.largeTitle)
                             .foregroundColor(.secondary)
-                        Text("No favorites yet")
+                        Text(emptyTitle)
                             .font(.headline)
                             .foregroundColor(.secondary)
-                        Text("Star items from clipboard to add them here")
+                        Text(emptyHint)
                             .font(.subheadline)
                             .foregroundColor(.primary)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .padding(40)
-                } else if filteredFavoriteItems.isEmpty {
+                } else if filtered.isEmpty {
                     emptySearchState()
                 } else {
                     ForEach(
-                        Array(filteredFavoriteItems.enumerated()),
+                        Array(filtered.enumerated()),
                         id: \.element.id
                     ) { index, item in
                         ClipboardItemRow(
@@ -334,6 +333,15 @@ struct MainView: View {
                             isActive: clipboardManager.activeItemId == item.id
                         )
                         .equatable()
+                    }
+
+                    // Sentinel: materializes only when lazily scrolled near.
+                    // Self-correcting — if a bump yields no more matches,
+                    // filtered.count < visibleCount next pass and this hides.
+                    if filtered.count == visibleCount && visibleCount < cap {
+                        Color.clear
+                            .frame(height: 1)
+                            .onAppear { visibleCount += AppConstants.Clipboard.loadChunkSize }
                     }
                 }
             }
@@ -345,6 +353,8 @@ struct MainView: View {
     private var passwordGeneratorTab: some View {
         PasswordGeneratorView(onCopied: handleCopied)
     }
+
+    // MARK: - Copied Overlay
 
     private var copiedOverlay: some View {
         ZStack {
