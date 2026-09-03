@@ -9,7 +9,8 @@ import SwiftUI
 
 struct VaultItemRow: View {
 	let item: VaultItem
-	@EnvironmentObject var vaultManager: VaultManager
+	@Environment(VaultManager.self) private var vaultManager
+	@Environment(ClipboardManager.self) private var clipboardManager
 	@State private var isHovered = false
 	@State private var showingDeleteConfirmation = false
 
@@ -44,11 +45,11 @@ struct VaultItemRow: View {
 
 			// Action buttons
 			HStack(spacing: 8) {
-				// Copy button
+				// Copy button — routes through copyVaultSecret so the poller
+				// never captures the secret into clipboard history.
 				Button(action: {
-					Task {
-						try? await vaultManager.copyFromVault(item)
-					}
+					clipboardManager.copyVaultSecret(item.content)
+					vaultManager.noteActivity()
 				}) {
 					Image(systemName: "doc.on.doc")
 						.font(.system(size: 14))
@@ -56,7 +57,7 @@ struct VaultItemRow: View {
 				}
 				.buttonStyle(.borderless)
 				.opacity(isHovered ? 1.0 : 0.3)
-				.help("Copy to clipboard (will re-authenticate if vault is locked)")
+				.help("Copy to clipboard")
 
 				// Delete button
 				Button(action: {
@@ -86,9 +87,7 @@ struct VaultItemRow: View {
 			titleVisibility: .visible
 		) {
 			Button("Delete", role: .destructive) {
-				Task {
-					try? await vaultManager.deleteVaultItem(item)
-				}
+				vaultManager.deleteVaultItem(item)
 			}
 			Button("Cancel", role: .cancel) {}
 		} message: {

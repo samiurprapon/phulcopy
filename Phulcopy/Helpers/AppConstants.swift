@@ -1,9 +1,9 @@
-//
-//  AppConstants.swift
-//  Phulcopy
-//
-//  Centralized constants for project metadata and configuration
-//
+/*
+ AppConstants.swift
+ Phulcopy
+
+ Centralized constants for project metadata and configuration
+*/
 
 import Foundation
 
@@ -11,8 +11,10 @@ enum AppConstants {
 	// MARK: - App Information
 
 	static let appName = "Phulcopy"
-	static let appBundleIdentifier = "io.prapon.Phulcopy"
 	static let appTagline = "Healthy clipboard"
+
+	/// Populated from the MARKETING_VERSION build setting
+	static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
 
 	// MARK: - Author Information
 
@@ -33,9 +35,6 @@ enum AppConstants {
 		/// GitHub repository URL
 		static let gitHubRepository = "https://github.com/\(gitHubOwner)/\(gitHubRepoName)"
 
-		/// GitHub releases page URL
-		static let gitHubReleases = "https://github.com/\(gitHubOwner)/\(gitHubRepoName)/releases"
-
 		/// GitHub latest release URL
 		static let gitHubLatestRelease = "https://github.com/\(gitHubOwner)/\(gitHubRepoName)/releases/latest"
 
@@ -52,12 +51,6 @@ enum AppConstants {
 	// MARK: - Update Configuration
 
 	struct Update {
-		/// Minimum interval between update checks (in seconds)
-		static let checkInterval: TimeInterval = 3600 // 1 hour
-
-		/// Timeout for network requests (in seconds)
-		static let networkTimeout: TimeInterval = 30
-
 		/// Size of download buffer chunks (in bytes)
 		static let downloadBufferSize = 1024 * 64 // 64KB
 	}
@@ -66,13 +59,13 @@ enum AppConstants {
 
 	struct Clipboard {
 		/// Default maximum number of clipboard items to store
-		static let defaultStorageLimit = 100
+		static let defaultStorageLimit = 256
 
 		/// Default maximum number of items to display in UI
-		static let defaultDisplayLimit = 50
+		static let defaultDisplayLimit = 64
 
 		/// Maximum storage limit allowed
-		static let maxStorageLimit = 1000
+		static let maxStorageLimit = 1024
 
 		/// Minimum storage limit allowed
 		static let minStorageLimit = 1
@@ -82,35 +75,101 @@ enum AppConstants {
 
 		/// Maximum length of clipboard content to display
 		static let maxDisplayLength = 60
+
+		/// Rows rendered initially; more appended as the sentinel row scrolls in
+		static let loadChunkSize = 25
+
+		/// Caption format for captured image items (ASCII "x" matches already-persisted items)
+		static let imageTitleFormat = "Image %d x %d"
+	}
+
+	// MARK: - Storage Configuration
+
+	struct Storage {
+		/// Default overall storage cap (MB)
+		static let defaultMaxStorageMB = 100
+
+		/// Selectable storage caps (MB), ascending — fine steps at the low end
+		/// where the cap is tight, coarser above 1 GB
+		static let storageOptionsMB: [Int] = [100, 256, 512, 1024]
+
+		/// Fraction of the cap at which the usage readout switches to a warning tint
+		static let warningThreshold: Double = 0.8
 	}
 
 	// MARK: - UI Configuration
 
 	struct UI {
-		/// Popover size
 		static let popoverSize = NSSize(width: 400, height: 500)
 
-		/// Menu bar icon size
 		static let menuBarIconSize: CGFloat = 18
 
 		/// Vertical offset for menu bar icon
 		static let menuBarIconVerticalOffset: CGFloat = -1
+	}
 
-		/// About tab app icon size
-		static let aboutIconSize: CGFloat = 64
+	// MARK: - Password Generator Configuration
 
-		/// About tab icon background size
-		static let aboutIconBackgroundSize: CGFloat = 80
+	struct Password {
+		/// Minimum password length selectable in the UI
+		static let minLength = 8
+
+		/// Maximum password length selectable in the UI
+		static let maxLength = 64
+
+		/// Default password length on first launch
+		static let defaultLength = 16
+
+		/// Entropy (bits) below this value is considered weak
+		static let weakThreshold: Double = 40.0
+
+		/// Entropy (bits) at or above this value is considered strong
+		static let strongThreshold: Double = 60.0
+
+		/// Default duration (seconds) the "Password Copied" overlay stays visible
+		static let defaultCopiedMessageDuration: Double = 1.0
+
+		/// Minimum duration (seconds) for the copied overlay
+		static let minCopiedMessageDuration: Double = 0.5
+
+		/// Maximum duration (seconds) for the copied overlay
+		static let maxCopiedMessageDuration: Double = 5.0
+
+		/// Default interval (seconds) for automatic password regeneration
+		static let defaultAutoRegenInterval: Double = 30.0
+
+		/// Minimum interval (seconds) for automatic regeneration
+		static let minAutoRegenInterval: Double = 10.0
+
+		/// Maximum interval (seconds) for automatic regeneration
+		static let maxAutoRegenInterval: Double = 60.0
+	}
+
+	// MARK: - Notifications
+
+	struct Notifications {
+		/// Posted to ask AppDelegate to dismiss the popover (e.g. after copying a password)
+		static let dismissPopover = Notification.Name("io.prapon.Phulcopy.dismissPopover")
+
+		/// Posted by AppDelegate when the popover shows or closes.
+		/// userInfo[popoverVisibleUserInfoKey] = Bool.
+		static let popoverVisibilityChanged = Notification.Name("io.prapon.Phulcopy.popoverVisibilityChanged")
+		static let popoverVisibleUserInfoKey = "visible"
+
+		/// Posted when Private Mode is toggled on/off.
+		/// userInfo[privateModeUserInfoKey] = Bool.
+		static let privateModeChanged = Notification.Name("io.prapon.Phulcopy.privateModeChanged")
+		static let privateModeUserInfoKey = "enabled"
 	}
 
 	// MARK: - Vault Configuration
 
 	struct Vault {
+		/// Require biometric (or device password) authentication on unlock
+		static let defaultRequireBiometric = true
+
 		/// Default auto-lock timer
 		static let defaultAutoLockTimer: VaultAutoLockTimer = .fiveMinutes
-
-		/// Maximum length of vault content to display
-		static let maxDisplayLength = 60
 	}
 
 	// MARK: - User Defaults Keys
@@ -118,10 +177,28 @@ enum AppConstants {
 	struct UserDefaultsKeys {
 		static let rememberClippings = "rememberClippings"
 		static let displayClippings = "displayClippings"
+		static let showFullClipboardContent = "showFullClipboardContent"
 		static let startAtStartup = "startAtStartup"
 		static let autoCheckUpdates = "autoCheckUpdates"
+		static let privateMode = "privateMode"
 
-		// Vault keys
+		// Storage
+		static let maxStorageMB = "maxStorageMB"
+
+		// Password Generator
+		static let passwordLength = "passwordLength"
+		static let passwordUseLowercase = "passwordUseLowercase"
+		static let passwordUseUppercase = "passwordUseUppercase"
+		static let passwordUseDigits = "passwordUseDigits"
+		static let passwordUseSymbols = "passwordUseSymbols"
+		static let passwordExcludeAmbiguous = "passwordExcludeAmbiguous"
+		static let copiedMessageDuration = "copiedMessageDuration"
+		static let closePopoverAfterCopy = "closePopoverAfterCopy"
+		static let passwordMaskedByDefault = "passwordMaskedByDefault"
+		static let autoRegenerateEnabled = "autoRegenerateEnabled"
+		static let autoRegenerateInterval = "autoRegenerateInterval"
+
+		// Vault
 		static let vaultRequireBiometric = "vaultRequireBiometric"
 		static let vaultAutoLockTimer = "vaultAutoLockTimer"
 	}

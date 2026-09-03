@@ -8,11 +8,10 @@
 import SwiftUI
 
 struct VaultTabView: View {
-	@EnvironmentObject var clipboardManager: ClipboardManager
-	@EnvironmentObject var vaultManager: VaultManager
+	@Environment(VaultManager.self) private var vaultManager
 	@State private var showingAddItemSheet = false
-	@State private var showingLockPrompt = false
 	@State private var isAttemptingUnlock = false
+	@State private var unlockErrorMessage: String?
 
 	var body: some View {
 		Group {
@@ -24,9 +23,6 @@ struct VaultTabView: View {
 		}
 		.sheet(isPresented: $showingAddItemSheet) {
 			AddVaultItemSheet()
-		}
-		.sheet(isPresented: $showingLockPrompt) {
-			BiometricPromptView(isPresented: $showingLockPrompt)
 		}
 	}
 
@@ -62,6 +58,13 @@ struct VaultTabView: View {
 				}
 				.buttonStyle(.borderedProminent)
 				.controlSize(.large)
+			}
+
+			if let unlockErrorMessage {
+				Text(unlockErrorMessage)
+					.font(.caption)
+					.foregroundColor(.red)
+					.multilineTextAlignment(.center)
 			}
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -140,32 +143,19 @@ struct VaultTabView: View {
 	private func attemptUnlock() {
 		guard !isAttemptingUnlock else { return }
 
+		isAttemptingUnlock = true
+		unlockErrorMessage = nil
+
 		Task {
-			// Check if biometric is required
-			let needsBiometric = vaultManager.requireBiometric
-
-			if needsBiometric {
-				// Show biometric prompt sheet
-				await MainActor.run {
-					showingLockPrompt = true
-				}
-			} else {
-				// Unlock directly without biometric
-				await MainActor.run {
-					isAttemptingUnlock = true
-				}
-
-				do {
-					try await vaultManager.unlockVault()
-					print("Vault unlock successful (no biometric)")
-				} catch {
-					print("Vault unlock failed: \(error)")
-				}
-
-				await MainActor.run {
-					isAttemptingUnlock = false
+			do {
+				try await vaultManager.unlockVault()
+			} catch {
+				// User cancel is a normal exit, not an error worth showing.
+				if !error.localizedDescription.contains("cancel") {
+					unlockErrorMessage = error.localizedDescription
 				}
 			}
+			isAttemptingUnlock = false
 		}
 	}
 }

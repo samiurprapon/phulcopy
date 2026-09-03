@@ -9,11 +9,12 @@ import SwiftUI
 
 struct AddVaultItemSheet: View {
 	@Environment(\.dismiss) var dismiss
-	@EnvironmentObject var vaultManager: VaultManager
+	@Environment(VaultManager.self) private var vaultManager
 
 	@State private var content = ""
 	@State private var itemType: VaultItemType = .general
 	@State private var notes = ""
+	@State private var errorMessage: String?
 
 	var body: some View {
 		VStack(spacing: 20) {
@@ -56,6 +57,12 @@ struct AddVaultItemSheet: View {
 					.border(Color.secondary.opacity(0.3))
 			}
 
+			if let errorMessage {
+				Text(errorMessage)
+					.font(.caption)
+					.foregroundColor(.red)
+			}
+
 			HStack(spacing: 12) {
 				Button("Cancel") {
 					dismiss()
@@ -63,13 +70,15 @@ struct AddVaultItemSheet: View {
 				.buttonStyle(.bordered)
 
 				Button("Add") {
-					Task {
-						try? await vaultManager.addToVault(
+					do {
+						try vaultManager.addToVault(
 							content: content,
 							itemType: itemType,
 							metadata: VaultMetadata(notes: notes.isEmpty ? nil : notes)
 						)
 						dismiss()
+					} catch {
+						errorMessage = error.localizedDescription
 					}
 				}
 				.buttonStyle(.borderedProminent)

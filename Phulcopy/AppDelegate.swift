@@ -1,9 +1,10 @@
-//
-//  AppDelegate.swift
-//  Phulcopy
-//
-//  Created by Samiur Prapon on 31/5/25.
-//
+/*
+    AppDelegate.swift
+    Phulcopy
+
+    Created by Samiur Prapon on 31/5/25.
+*/
+
 import SwiftUI
 
 private extension NSImage {
@@ -17,63 +18,158 @@ private extension NSImage {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var statusItem: NSStatusItem?
     var popover: NSPopover?
     var clipboardManager = ClipboardManager()
     var updateService = UpdateService()
     var vaultManager = VaultManager()
-    var hostingController: NSHostingController<AnyView>?
+    var hostingController: NSViewController?
+    private var baseIcon: NSImage?
+    private var lastPrivateMode: Bool = false
+    private var defaultsObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenuBar()
+        observePrivateMode()
+        observeDismissPopover()
     }
 
-    private func setupMenuBar() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    func applicationWillTerminate(_ notification: Notification) {
+        clipboardManager.flushPersist()
+    }
 
-        if let statusButton = statusItem?.button {
-            if let appIcon = NSImage(named: "Phulcopy") {
-                appIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
+    // MARK: - Menu Bar
 
-                // Create a new image with vertical offset if needed
-                let adjustedIcon = appIcon.imageWithVerticalOffset(AppConstants.UI.menuBarIconVerticalOffset)
+private func setupMenuBar() {
+    statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
-                statusButton.image = adjustedIcon
-                statusButton.image?.isTemplate = false
-            } else if let defaultIcon = NSApplication.shared.applicationIconImage.copy() as? NSImage {
-                defaultIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
-                statusButton.image = defaultIcon
-                statusButton.image?.isTemplate = false
-            }
+    if let statusButton = statusItem?.button {
+        baseIcon = makeBaseIcon()
+        statusButton.action = #selector(togglePopover)
+        statusButton.target = self
+        updateStatusBarIcon()
+    }
 
-            statusButton.action = #selector(togglePopover)
-            statusButton.target = self
+    setupPopover()
+}
+
+    private func makeBaseIcon() -> NSImage? {
+        if let appIcon = NSImage(named: "Phulcopy") {
+            appIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
+            let adjustedIcon = appIcon.imageWithVerticalOffset(AppConstants.UI.menuBarIconVerticalOffset)
+            adjustedIcon.isTemplate = false
+            return adjustedIcon
+        } else if let defaultIcon = NSApplication.shared.applicationIconImage.copy() as? NSImage {
+            defaultIcon.size = NSSize(width: AppConstants.UI.menuBarIconSize, height: AppConstants.UI.menuBarIconSize)
+            defaultIcon.isTemplate = false
+            return defaultIcon
         }
-
-        setupPopover()
+        return nil
     }
+
+    private func updateStatusBarIcon() {
+        guard let statusButton = statusItem?.button, let base = baseIcon else { return }
+        let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
+        lastPrivateMode = isPrivate
+        statusButton.image = isPrivate ? applyPrivateModeSlash(to: base) : base
+        statusButton.image?.isTemplate = false
+    }
+
+    private func applyPrivateModeSlash(to image: NSImage) -> NSImage {
+        let size = image.size
+        let slashed = NSImage(size: size)
+        slashed.lockFocus()
+        image.draw(in: NSRect(origin: .zero, size: size))
+        let path = NSBezierPath()
+        path.move(to: NSPoint(x: 1, y: 1))
+        path.line(to: NSPoint(x: size.width - 1, y: size.height - 1))
+        path.lineWidth = 2.5
+        path.lineCapStyle = .round
+        NSColor(srgbRed: 0.698, green: 0.227, blue: 0.227, alpha: 1.0).setStroke()
+        path.stroke()
+        slashed.unlockFocus()
+        return slashed
+    }
+
+    private func observePrivateMode() {
+        defaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
+            if isPrivate != self.lastPrivateMode {
+                self.updateStatusBarIcon()
+                NotificationCenter.default.post(
+                    name: AppConstants.Notifications.privateModeChanged,
+                    object: nil,
+                    userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
+                )
+            }
+        }
+    }
+
+    private func observeDismissPopover() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(dismissPopover),
+            name: AppConstants.Notifications.dismissPopover,
+            object: nil
+        )
+    }
+
+    @objc func dismissPopover() {
+        popover?.performClose(nil)
+    }
+
+    // MARK: - Popover
 
     private func setupPopover() {
         popover = NSPopover()
         popover?.contentSize = AppConstants.UI.popoverSize
         popover?.behavior = .transient
         popover?.animates = false
+        popover?.delegate = self
     }
 
-    private func getHostingController() -> NSHostingController<AnyView> {
+    // MARK: - NSPopoverDelegate
+
+    func popoverDidShow(_ notification: Notification) {
+        postPopoverVisibility(true)
+        // Release any auto-grabbed firstResponder (e.g. the search field) so the
+        // field is click-to-focus, not focused on open.
+        popover?.contentViewController?.view.window?.makeFirstResponder(nil)
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        postPopoverVisibility(false)
+    }
+
+    private func postPopoverVisibility(_ visible: Bool) {
+        NotificationCenter.default.post(
+            name: AppConstants.Notifications.popoverVisibilityChanged,
+            object: nil,
+            userInfo: [AppConstants.Notifications.popoverVisibleUserInfoKey: visible]
+        )
+    }
+
+    private func getHostingController() -> NSViewController {
         if let existing = hostingController {
             return existing
         }
 
-        let mainView = AnyView(
-            MainView()
-                .environmentObject(clipboardManager)
+        // No AnyView: the controller's generic Content is inferred from the
+        // concrete view tree, and the instance is held via its NSViewController
+        // superclass so SwiftUI diffs real types instead of an erased root.
+        let controller = NSHostingController(
+            rootView: MainView()
+                .environment(clipboardManager)
+                .environment(vaultManager)
                 .environmentObject(updateService)
-                .environmentObject(vaultManager)
                 .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )
-        let controller = NSHostingController(rootView: mainView)
         controller.view.frame = NSRect(x: 0, y: 0, width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         hostingController = controller
         return controller

@@ -69,3 +69,7 @@ fastlane/test_output
 
 # my custom
 play/**
+
+# Instruments traces
+*.trace
+

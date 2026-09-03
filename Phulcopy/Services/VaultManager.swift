@@ -2,180 +2,120 @@
 //  VaultManager.swift
 //  Phulcopy
 //
-//  Main vault business logic and state management
+//  Vault business logic: lock/unlock gating, auto-lock timer, item CRUD.
 //
 
+import Observation
 import SwiftUI
-import Combine
 
-class VaultManager: ObservableObject {
-	// MARK: - Published Properties
-	@Published var vaultItems: [VaultItem] = []
-	@Published var isVaultUnlocked: Bool = false
-	@Published var lastUnlockTime: Date?
-	@Published var selectedVaultItem: VaultItem?
+@Observable
+final class VaultManager {
+	// MARK: - Observable State
+
+	var vaultItems: [VaultItem] = []
+	var isVaultUnlocked = false
 
 	// MARK: - Dependencies
+
 	private let databaseService: DatabaseService
 	private let biometricService: BiometricAuthService
 
 	// MARK: - Settings
+
+	// Ignored for observation like ClipboardManager's settings — views that
+	// need to re-render on change read their own @AppStorage.
+	@ObservationIgnored
 	@AppStorage(AppConstants.UserDefaultsKeys.vaultRequireBiometric)
-	var requireBiometric: Bool = false  // Disabled by default
+	private var requireBiometric = AppConstants.Vault.defaultRequireBiometric
 
+	@ObservationIgnored
 	@AppStorage(AppConstants.UserDefaultsKeys.vaultAutoLockTimer)
-	private var autoLockTimer: VaultAutoLockTimer = .fiveMinutes
+	private var autoLockTimer: VaultAutoLockTimer = AppConstants.Vault.defaultAutoLockTimer
 
-	private var autoLockWorkItem: DispatchWorkItem?
+	@ObservationIgnored private var autoLockWorkItem: DispatchWorkItem?
 
 	// MARK: - Initialization
+
 	init(
 		databaseService: DatabaseService = .shared,
 		biometricService: BiometricAuthService = .shared
 	) {
 		self.databaseService = databaseService
 		self.biometricService = biometricService
-
-		// Check if vault should be locked on init
-		checkVaultLockStatus()
 	}
 
-	// MARK: - Lock/Unlock Management
-	func unlockVault() async throws {
-		// Read requireBiometric before async call
-		let needsBiometric = requireBiometric
+	// MARK: - Lock/Unlock
 
-		if needsBiometric {
+	/// Biometric (or device-password) gate in front of the vault contents.
+	/// The system authentication dialog is presented by LocalAuthentication.
+	func unlockVault() async throws {
+		if requireBiometric {
 			try await biometricService.authenticate()
 		}
 
-		// Update all state on main actor in one block
-		await MainActor.run {
-			self.isVaultUnlocked = true
-			self.lastUnlockTime = Date()
-			self.resetAutoLockTimer()
-		}
-
-		// Load vault items from database
-		await loadVaultItems()
+		isVaultUnlocked = true
+		vaultItems = databaseService.fetchAllVaultItems()
+		resetAutoLockTimer()
 	}
 
 	func lockVault() {
 		isVaultUnlocked = false
-		lastUnlockTime = nil
 		vaultItems = []
 		cancelAutoLockTimer()
 	}
 
-	func checkVaultLockStatus() {
-		guard isVaultUnlocked,
-			  let lastUnlock = lastUnlockTime,
-			  autoLockTimer != .never else {
-			return
-		}
-
-		let timeSinceUnlock = Date().timeIntervalSince(lastUnlock)
-		if timeSinceUnlock > autoLockTimer.timeInterval {
-			lockVault()
-		}
+	/// Call after any user interaction with unlocked vault data (e.g. copying)
+	/// to push the auto-lock deadline back.
+	func noteActivity() {
+		guard isVaultUnlocked else { return }
+		resetAutoLockTimer()
 	}
 
 	// MARK: - Vault Item Operations
+
 	func addToVault(
 		content: String,
 		itemType: VaultItemType = .general,
 		metadata: VaultMetadata? = nil
-	) async throws {
+	) throws {
 		guard isVaultUnlocked else {
 			throw VaultError.vaultLocked
 		}
 
-		let vaultItem = VaultItem(
-			content: content,
-			itemType: itemType,
-			metadata: metadata,
-			isEncrypted: false  // Reserved for future encryption support
+		try databaseService.insertVaultItem(
+			VaultItem(content: content, itemType: itemType, metadata: metadata)
 		)
+		vaultItems = databaseService.fetchAllVaultItems()
+		resetAutoLockTimer()
+	}
 
-		try await databaseService.insertVaultItem(vaultItem)
-		await loadVaultItems()
-		await MainActor.run {
-			resetAutoLockTimer()
+	/// Moves a clipboard clipping into the vault, unlocking first if needed.
+	/// Returns false when authentication is cancelled or fails — the caller
+	/// must then leave the clipping in place.
+	func moveToVault(_ item: ClipboardItem) async -> Bool {
+		if !isVaultUnlocked {
+			try? await unlockVault()
+		}
+		guard isVaultUnlocked else { return false }
+
+		do {
+			try addToVault(content: item.content)
+			return true
+		} catch {
+			return false
 		}
 	}
 
-	func copyFromVault(_ item: VaultItem) async throws {
-		// Check if vault should be locked
-		checkVaultLockStatus()
-
-		guard isVaultUnlocked else {
-			throw VaultError.vaultLocked
-		}
-
-		// Copy to clipboard
-		let pasteboard = NSPasteboard.general
-		pasteboard.clearContents()
-		pasteboard.setString(item.content, forType: .string)
-
-		await MainActor.run {
-			resetAutoLockTimer()
-		}
+	func deleteVaultItem(_ item: VaultItem) {
+		databaseService.deleteVaultItem(item.id)
+		vaultItems.removeAll { $0.id == item.id }
 	}
 
-	func updateVaultItem(_ item: VaultItem) async throws {
-		guard isVaultUnlocked else {
-			throw VaultError.vaultLocked
-		}
-
-		var updatedItem = item
-		updatedItem.updatedAt = Date()
-
-		try await databaseService.updateVaultItem(updatedItem)
-		await loadVaultItems()
-		await MainActor.run {
-			resetAutoLockTimer()
-		}
-	}
-
-	func deleteVaultItem(_ item: VaultItem) async throws {
-		guard isVaultUnlocked else {
-			throw VaultError.vaultLocked
-		}
-
-		try await databaseService.deleteVaultItem(item.id)
-		await loadVaultItems()
-		await MainActor.run {
-			resetAutoLockTimer()
-		}
-	}
-
-	func deleteAllVaultItems() async throws {
-		guard isVaultUnlocked else {
-			throw VaultError.vaultLocked
-		}
-
-		try await databaseService.deleteAllVaultItems()
-		await loadVaultItems()
-		await MainActor.run {
-			resetAutoLockTimer()
-		}
-	}
-
-	// MARK: - Private Methods
-	private func loadVaultItems() async {
-		print("Loading vault items from database...")
-		let items = await databaseService.fetchAllVaultItems()
-		print("Loaded \(items.count) vault items")
-		await MainActor.run {
-			self.vaultItems = items
-			print("Vault items updated: \(self.vaultItems.count) items")
-		}
-	}
+	// MARK: - Auto-Lock
 
 	private func resetAutoLockTimer() {
-		guard autoLockTimer != .never else { return }
-
 		cancelAutoLockTimer()
+		guard autoLockTimer != .never else { return }
 
 		let workItem = DispatchWorkItem { [weak self] in
 			self?.lockVault()
@@ -198,17 +138,11 @@ class VaultManager: ObservableObject {
 
 enum VaultError: LocalizedError {
 	case vaultLocked
-	case authenticationFailed
-	case databaseError(String)
 
 	var errorDescription: String? {
 		switch self {
 		case .vaultLocked:
-			return "Vault is locked. Please authenticate to continue."
-		case .authenticationFailed:
-			return "Authentication failed. Please try again."
-		case .databaseError(let message):
-			return "Database error: \(message)"
+			return "Vault is locked. Unlock it to continue."
 		}
 	}
 }
