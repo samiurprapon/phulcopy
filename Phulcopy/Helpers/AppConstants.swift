@@ -1,9 +1,9 @@
-//
-//  AppConstants.swift
-//  Phulcopy
-//
-//  Centralized constants for project metadata and configuration
-//
+/*
+ AppConstants.swift
+ Phulcopy
+
+ Centralized constants for project metadata and configuration
+*/
 
 import Foundation
 
@@ -11,8 +11,10 @@ enum AppConstants {
 	// MARK: - App Information
 
 	static let appName = "Phulcopy"
-	static let appBundleIdentifier = "io.prapon.Phulcopy"
 	static let appTagline = "Healthy clipboard"
+
+	/// Populated from the MARKETING_VERSION build setting
+	static let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
 
 	// MARK: - Author Information
 
@@ -33,9 +35,6 @@ enum AppConstants {
 		/// GitHub repository URL
 		static let gitHubRepository = "https://github.com/\(gitHubOwner)/\(gitHubRepoName)"
 
-		/// GitHub releases page URL
-		static let gitHubReleases = "https://github.com/\(gitHubOwner)/\(gitHubRepoName)/releases"
-
 		/// GitHub latest release URL
 		static let gitHubLatestRelease = "https://github.com/\(gitHubOwner)/\(gitHubRepoName)/releases/latest"
 
@@ -52,9 +51,6 @@ enum AppConstants {
 	// MARK: - Update Configuration
 
 	struct Update {
-		/// Timeout for network requests (in seconds)
-		static let networkTimeout: TimeInterval = 30
-
 		/// Size of download buffer chunks (in bytes)
 		static let downloadBufferSize = 1024 * 64 // 64KB
 	}
@@ -63,13 +59,13 @@ enum AppConstants {
 
 	struct Clipboard {
 		/// Default maximum number of clipboard items to store
-		static let defaultStorageLimit = 100
+		static let defaultStorageLimit = 256
 
 		/// Default maximum number of items to display in UI
-		static let defaultDisplayLimit = 50
+		static let defaultDisplayLimit = 64
 
 		/// Maximum storage limit allowed
-		static let maxStorageLimit = 1000
+		static let maxStorageLimit = 1024
 
 		/// Minimum storage limit allowed
 		static let minStorageLimit = 1
@@ -79,25 +75,37 @@ enum AppConstants {
 
 		/// Maximum length of clipboard content to display
 		static let maxDisplayLength = 60
+
+		/// Rows rendered initially; more appended as the sentinel row scrolls in
+		static let loadChunkSize = 25
+
+		/// Caption format for captured image items (ASCII "x" matches already-persisted items)
+		static let imageTitleFormat = "Image %d x %d"
+	}
+
+	// MARK: - Storage Configuration
+
+	struct Storage {
+		/// Default overall storage cap (MB)
+		static let defaultMaxStorageMB = 100
+
+		/// Selectable storage caps (MB), ascending — fine steps at the low end
+		/// where the cap is tight, coarser above 1 GB
+		static let storageOptionsMB: [Int] = [100, 256, 512, 1024]
+
+		/// Fraction of the cap at which the usage readout switches to a warning tint
+		static let warningThreshold: Double = 0.8
 	}
 
 	// MARK: - UI Configuration
 
 	struct UI {
-		/// Popover size
 		static let popoverSize = NSSize(width: 400, height: 500)
 
-		/// Menu bar icon size
 		static let menuBarIconSize: CGFloat = 18
 
 		/// Vertical offset for menu bar icon
 		static let menuBarIconVerticalOffset: CGFloat = -1
-
-		/// About tab app icon size
-		static let aboutIconSize: CGFloat = 64
-
-		/// About tab icon background size
-		static let aboutIconBackgroundSize: CGFloat = 80
 	}
 
 	// MARK: - Password Generator Configuration
@@ -159,9 +167,13 @@ enum AppConstants {
 	struct UserDefaultsKeys {
 		static let rememberClippings = "rememberClippings"
 		static let displayClippings = "displayClippings"
+		static let showFullClipboardContent = "showFullClipboardContent"
 		static let startAtStartup = "startAtStartup"
 		static let autoCheckUpdates = "autoCheckUpdates"
 		static let privateMode = "privateMode"
+
+		// Storage
+		static let maxStorageMB = "maxStorageMB"
 
 		// Password Generator
 		static let passwordLength = "passwordLength"

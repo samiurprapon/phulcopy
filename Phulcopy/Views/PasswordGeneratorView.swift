@@ -1,9 +1,9 @@
-//
-//  PasswordGeneratorView.swift
-//  Phulcopy
-//
-//  Generates cryptographically secure passwords and copies them to Favorites.
-//
+/*
+	PasswordGeneratorView.swift
+	Phulcopy
+
+	Generates cryptographically secure passwords and copies them to Favorites.
+*/
 
 import SwiftUI
 
@@ -27,10 +27,6 @@ struct PasswordGeneratorView: View {
 	@State private var autoRegenProgress: Double = 1.0
 	@State private var autoRegenToken: Int = 0
 	@State private var isPopoverVisible: Bool = true
-
-	init(onCopied: @escaping () -> Void) {
-		self.onCopied = onCopied
-	}
 
 	private var currentOptions: PasswordOptions {
 		PasswordOptions(
@@ -101,6 +97,8 @@ struct PasswordGeneratorView: View {
 			Spacer(minLength: 0)
 		}
 	}
+
+	// MARK: - Controls
 
 	private var readoutSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
@@ -246,6 +244,8 @@ struct PasswordGeneratorView: View {
 		let middle = String(repeating: "•", count: value.count - 6)
 		return "\(value.prefix(3))\(middle)\(value.suffix(3))"
 	}
+
+	// MARK: - Actions
 
 	private func regenerate() {
 		password = PasswordGeneratorService.generate(options: currentOptions)

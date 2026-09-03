@@ -1,9 +1,9 @@
-//
-//  SettingsView.swift
-//  Phulcopy
-//
-//  Created by Samiur Prapon on 31/5/25.
-//
+/*
+ SettingsView.swift
+ Phulcopy
+
+ Created by Samiur Prapon on 31/5/25.
+*/
 
 import Foundation
 import SwiftUI
@@ -11,23 +11,27 @@ import SwiftUI
 struct SettingsView: View {
 	@Binding var showingSettings: Bool
 	@EnvironmentObject var updateService: UpdateService
+	@Environment(ClipboardManager.self) private var clipboardManager
 
 	// General tab storage
 	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
+	@AppStorage(AppConstants.UserDefaultsKeys.maxStorageMB) private var maxStorageMB: Int = AppConstants.Storage.defaultMaxStorageMB
 	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.showFullClipboardContent) private var showFullContent: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
 	@AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
 
-	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
-	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
 	@State private var selectedTab = 0
 	@State private var showUpdateAlert = false
+	@State private var breakdown = ClipboardManager.StorageBreakdown(
+		imagesBytes: 0, filesBytes: 0, textBytes: 0, favoritesBytes: 0
+	)
 
 	var body: some View {
 		VStack(spacing: 0) {
@@ -42,7 +46,6 @@ struct SettingsView: View {
 						Text("Back")
 							.font(.system(size: 14, weight: .medium))
 					}
-					// .foregroundColor(.accentColor)
 				}
 				.buttonStyle(.borderless)
 				.help("Back to clipboard")
@@ -101,14 +104,84 @@ struct SettingsView: View {
 			.background(Color(NSColor.windowBackgroundColor))
 		}
 		.onAppear {
-			rememberClippingsNumber = NSNumber(value: rememberClippings)
-			displayClippingsNumber = NSNumber(value: displayClippings)
+			clampDisplayToRemember()
+			refreshStorageUsage()
+		}
+		.onChange(of: rememberClippings) {
+			clampDisplayToRemember()
+		}
+		.onChange(of: clipboardManager.clipboardItems) {
+			refreshStorageUsage()
+		}
+		.onChange(of: clipboardManager.favoriteItems) {
+			refreshStorageUsage()
+		}
+		.onChange(of: maxStorageMB) {
+			clipboardManager.applyStorageLimit()
+			refreshStorageUsage()
 		}
 	}
 
+	// MARK: - State & Storage Helpers
+
+	private func refreshStorageUsage() {
+		breakdown = clipboardManager.storageBreakdown()
+	}
+
+	/// Keeps Remember ≥ Display: storage is trimmed to Remember, so a Display
+	/// above it would have no visible effect. Also repairs legacy stored values.
+	private func clampDisplayToRemember() {
+		if displayClippings > rememberClippings {
+			displayClippings = rememberClippings
+		}
+	}
+
+	private var storageCapBytes: Int64 {
+		Int64(maxStorageMB) * 1_000_000
+	}
+
+	/// Menu shows only valid options, but the binding still snaps so legacy
+	/// off-list values resolve cleanly.
+	private var storageCapBinding: Binding<Int> {
+		Binding(
+			get: { nearestStorageOption(to: maxStorageMB) },
+			set: { maxStorageMB = $0 }
+		)
+	}
+
+	private func nearestStorageOption(to mb: Int) -> Int {
+		AppConstants.Storage.storageOptionsMB.min {
+			abs($0 - mb) < abs($1 - mb)
+		} ?? AppConstants.Storage.defaultMaxStorageMB
+	}
+
+	private static func byteText(_ mb: Int) -> String {
+		ByteCountFormatter.string(fromByteCount: Int64(mb) * 1_000_000, countStyle: .file)
+	}
+
+	private var usedFraction: Double {
+		guard storageCapBytes > 0 else { return 0 }
+		return Double(breakdown.usedBytes) / Double(storageCapBytes)
+	}
+
+	private var isOverCap: Bool {
+		breakdown.usedBytes > storageCapBytes
+	}
+
+	private var usageTint: Color {
+		if isOverCap { return .red }
+		if usedFraction >= AppConstants.Storage.warningThreshold { return .orange }
+		return .primary
+	}
+
+	private var usedPercentText: String {
+		"\(Int((usedFraction * 100).rounded()))%"
+	}
+
+	// MARK: - Tabs
+
 	private var generalTab: some View {
 		VStack(alignment: .leading, spacing: 24) {
-			// Clipboard Settings Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Clipboard Settings")
 					.font(.headline)
@@ -119,51 +192,105 @@ struct SettingsView: View {
 						title: "Remember",
 						subtitle: "Number of clipboard items to store",
 						content:
-							HStack {
-								TextField("", value: $rememberClippingsNumber, formatter: numberFormatter)
-									.frame(width: 60)
-									.textFieldStyle(.roundedBorder)
-									.multilineTextAlignment(.center)
-									.onChange(of: rememberClippingsNumber) { oldVal, newVal in
-										let val = newVal.intValue
-										if val >= AppConstants.Clipboard.minStorageLimit && val <= AppConstants.Clipboard.maxStorageLimit {
-											DispatchQueue.main.async {
-												rememberClippings = val
-											}
-										}
-									}
-								Text("items")
-									.foregroundColor(.secondary)
+							Stepper(value: $rememberClippings, in: AppConstants.Clipboard.minStorageLimit...AppConstants.Clipboard.maxStorageLimit) {
+								Text("\(rememberClippings)")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
 							}
 					)
 
 					settingRow(
 						title: "Display",
-						subtitle: "Number of items shown in the menu",
+						subtitle: "Number of items shown in the menu (at most Remember)",
 						content:
-							HStack {
-								TextField("", value: $displayClippingsNumber, formatter: numberFormatter)
-									.frame(width: 60)
-									.textFieldStyle(.roundedBorder)
-									.multilineTextAlignment(.center)
-									.onChange(of: displayClippingsNumber) { oldVal, newVal in
-										let val = newVal.intValue
-										if val >= AppConstants.Clipboard.minStorageLimit && val <= AppConstants.Clipboard.maxStorageLimit {
-											DispatchQueue.main.async {
-												displayClippings = val
-											}
-										}
-									}
-								Text("items")
-									.foregroundColor(.secondary)
+							Stepper(value: $displayClippings, in: AppConstants.Clipboard.minStorageLimit...rememberClippings) {
+								Text("\(displayClippings)")
+									.monospacedDigit()
+									.frame(width: 56, alignment: .trailing)
 							}
+					)
+
+					settingRow(
+						title: "Show Full Content",
+						subtitle: "Show entire text instead of truncating",
+						content:
+							Toggle("", isOn: $showFullContent)
+								.toggleStyle(.switch)
 					)
 				}
 			}
 
 			Divider()
 
-			// Privacy Settings Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Storage")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				VStack(alignment: .leading, spacing: 12) {
+					HStack(alignment: .firstTextBaseline) {
+						VStack(alignment: .leading, spacing: 2) {
+							Text("Usage")
+								.font(.body)
+								.foregroundColor(.primary)
+							Text("Space used by clipboard history, favorites and images")
+								.font(.footnote)
+								.foregroundColor(.secondary)
+						}
+
+						Spacer()
+
+						VStack(alignment: .trailing, spacing: 2) {
+							Text(usedPercentText)
+								.font(.body.weight(.semibold))
+								.monospacedDigit()
+								.foregroundColor(usageTint)
+								.contentTransition(.numericText())
+							Text("\(ByteCountFormatter.string(fromByteCount: breakdown.usedBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: storageCapBytes, countStyle: .file))")
+								.font(.caption)
+								.monospacedDigit()
+								.foregroundColor(.secondary)
+						}
+						.animation(.easeInOut(duration: 0.25), value: breakdown)
+					}
+
+					StorageBreakdownBar(breakdown: breakdown, capBytes: storageCapBytes)
+
+					Divider()
+
+					HStack(alignment: .firstTextBaseline) {
+						VStack(alignment: .leading, spacing: 2) {
+							Text("Storage Limit")
+								.font(.body)
+								.foregroundColor(.primary)
+							Text("Maximum space used by clipboard history, favorites and images")
+								.font(.footnote)
+								.foregroundColor(.secondary)
+						}
+
+						Spacer()
+
+						Picker("Storage Limit", selection: storageCapBinding) {
+							ForEach(AppConstants.Storage.storageOptionsMB, id: \.self) { mb in
+								Text(Self.byteText(mb))
+									.tag(mb)
+							}
+						}
+						.pickerStyle(.menu)
+						.labelsHidden()
+						.frame(minWidth: 100)
+					}
+				}
+				.padding(.vertical, 8)
+				.padding(.horizontal, 12)
+				.background(
+					RoundedRectangle(cornerRadius: 8)
+						.fill(Color(NSColor.controlBackgroundColor).opacity(0.5))
+				)
+			}
+
+			Divider()
+
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Privacy")
 					.font(.headline)
@@ -180,7 +307,6 @@ struct SettingsView: View {
 
 			Divider()
 
-			// System Settings Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("System")
 					.font(.headline)
@@ -197,7 +323,6 @@ struct SettingsView: View {
 
 			Divider()
 
-			// Password Generator Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Password Generator")
 					.font(.headline)
@@ -258,7 +383,6 @@ struct SettingsView: View {
 
 	private var updatesTab: some View {
 		VStack(alignment: .leading, spacing: 24) {
-			// Update Settings Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Update Settings")
 					.font(.headline)
@@ -275,14 +399,13 @@ struct SettingsView: View {
 
 			Divider()
 
-			// Manual Update Check Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Check for Updates")
 					.font(.headline)
 					.foregroundColor(.primary)
 
 				VStack(alignment: .leading, spacing: 12) {
-					Text("Current Version: \(AppVersion.versionString)")
+					Text("Current Version: \(AppConstants.appVersion)")
 						.font(.subheadline)
 						.foregroundColor(.secondary)
 
@@ -344,7 +467,6 @@ struct SettingsView: View {
 
 	private var aboutTab: some View {
 		VStack(alignment: .leading, spacing: 24) {
-			// App Info Section
 			HStack(alignment: .top, spacing: 20) {
                 Image("Phulcopy")
                     .resizable()
@@ -369,7 +491,7 @@ struct SettingsView: View {
 						.foregroundColor(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
 
-                    Text("Version \(AppVersion.versionString)")
+                    Text("Version \(AppConstants.appVersion)")
                         .font(.subheadline)
                         .foregroundColor(.primary)
                         .padding(.top, 4)
@@ -379,13 +501,10 @@ struct SettingsView: View {
 						.foregroundColor(.secondary)
 						.padding(.top, 1)
 				}
-
-				//                Spacer()
 			}
 
 			Divider()
 
-			// Links Section
 			VStack(alignment: .leading, spacing: 16) {
 				Text("Resources")
 					.font(.headline)
@@ -499,12 +618,97 @@ struct SettingsView: View {
 			NSWorkspace.shared.open(url)
 		}
 	}
+}
 
-	private var numberFormatter: NumberFormatter {
-		let formatter = NumberFormatter()
-		formatter.minimum = 1
-		formatter.maximum = 1000
-		formatter.allowsFloats = false
-		return formatter
+/// Segmented usage bar with a wrapping legend, styled after the macOS System
+/// Settings storage panel. Zero-byte categories render no segment but keep
+/// their legend entry; the gray tail is the remaining free space under the cap.
+/// When favorites push usage past the cap (they are eviction-protected), a
+/// notice appears below the legend explaining the excess.
+private struct StorageBreakdownBar: View {
+	let breakdown: ClipboardManager.StorageBreakdown
+	let capBytes: Int64
+
+	private struct Segment {
+		let color: Color
+		let bytes: Int64
+	}
+
+	private var segments: [Segment] {
+		var list = [
+			Segment(color: .blue, bytes: breakdown.imagesBytes),
+			Segment(color: .orange, bytes: breakdown.filesBytes),
+			Segment(color: .green, bytes: breakdown.textBytes),
+			Segment(color: .purple, bytes: breakdown.favoritesBytes)
+		].filter { $0.bytes > 0 }
+
+		let freeBytes = capBytes - breakdown.usedBytes
+		if freeBytes > 0 {
+			list.append(Segment(color: Color(NSColor.systemGray), bytes: freeBytes))
+		}
+		return list
+	}
+
+	/// Over-cap (favorites protected) keeps the bar at 100% by scaling
+	/// everything against the larger of cap and used.
+	private var denominator: Int64 {
+		max(capBytes, breakdown.usedBytes)
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			GeometryReader { geo in
+				HStack(spacing: 0) {
+					ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+						Rectangle()
+							.fill(segment.color)
+							.frame(width: geo.size.width * fraction(of: segment.bytes))
+					}
+				}
+			}
+			.frame(height: 20)
+			.clipShape(RoundedRectangle(cornerRadius: 6))
+
+			LazyVGrid(
+				columns: [GridItem(.adaptive(minimum: 110), spacing: 8)],
+				alignment: .leading,
+				spacing: 6
+			) {
+				legendEntry(color: .blue, label: "Images", bytes: breakdown.imagesBytes, count: breakdown.imagesCount)
+				legendEntry(color: .orange, label: "Files", bytes: breakdown.filesBytes, count: breakdown.filesCount)
+				legendEntry(color: .green, label: "Text", bytes: breakdown.textBytes, count: breakdown.textCount)
+				legendEntry(color: .purple, label: "Favorites", bytes: breakdown.favoritesBytes, count: breakdown.favoritesCount)
+			}
+
+			if breakdown.usedBytes > capBytes {
+				let excess = ByteCountFormatter.string(fromByteCount: breakdown.usedBytes - capBytes, countStyle: .file)
+				Label("Favorites keep usage \(excess) past the limit. Un-favorite items to free space.", systemImage: "exclamationmark.triangle.fill")
+					.font(.caption)
+					.foregroundColor(.orange)
+					.transition(.opacity.combined(with: .move(edge: .top)))
+			}
+		}
+		.animation(.easeInOut(duration: 0.25), value: breakdown)
+	}
+
+	private func fraction(of bytes: Int64) -> CGFloat {
+		guard denominator > 0 else { return 0 }
+		return CGFloat(Double(bytes) / Double(denominator))
+	}
+
+	private func legendEntry(color: Color, label: String, bytes: Int64, count: Int) -> some View {
+		HStack(spacing: 5) {
+			Circle()
+				.fill(color)
+				.frame(width: 8, height: 8)
+			VStack(alignment: .leading, spacing: 1) {
+				Text(label)
+					.foregroundColor(.secondary)
+				Text("\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) · \(count)")
+					.foregroundColor(.secondary)
+			}
+		}
+		.font(.caption2)
+		.help(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
 	}
 }

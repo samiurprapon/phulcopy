@@ -1,9 +1,10 @@
-//
-//  AppDelegate.swift
-//  Phulcopy
-//
-//  Created by Samiur Prapon on 31/5/25.
-//
+/*
+    AppDelegate.swift
+    Phulcopy
+
+    Created by Samiur Prapon on 31/5/25.
+*/
+
 import SwiftUI
 
 private extension NSImage {
@@ -32,6 +33,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         observePrivateMode()
         observeDismissPopover()
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        clipboardManager.flushPersist()
+    }
+
+    // MARK: - Menu Bar
 
 private func setupMenuBar() {
     statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -115,6 +122,8 @@ private func setupMenuBar() {
     @objc func dismissPopover() {
         popover?.performClose(nil)
     }
+
+    // MARK: - Popover
 
     private func setupPopover() {
         popover = NSPopover()
