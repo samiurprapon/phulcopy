@@ -23,6 +23,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var popover: NSPopover?
     var clipboardManager = ClipboardManager()
     var updateService = UpdateService()
+    var vaultManager = VaultManager()
     var hostingController: NSViewController?
     private var baseIcon: NSImage?
     private var lastPrivateMode: Bool = false
@@ -165,6 +166,7 @@ private func setupMenuBar() {
         let controller = NSHostingController(
             rootView: MainView()
                 .environment(clipboardManager)
+                .environment(vaultManager)
                 .environmentObject(updateService)
                 .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )

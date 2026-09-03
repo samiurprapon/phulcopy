@@ -11,6 +11,7 @@ import SwiftUI
 
 struct MainView: View {
     @Environment(ClipboardManager.self) private var clipboardManager
+    @Environment(VaultManager.self) private var vaultManager
     @State private var selectedTab = 0
     @State private var showingSettings = false
     @AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
@@ -104,13 +105,14 @@ struct MainView: View {
                 Text("Clipboard").tag(0)
                 Text("Generate").tag(1)
                 Text("Favorites").tag(2)
+                Text("Vault").tag(3)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
 
-            // Search bar (hidden on the Generate tab)
-            if selectedTab != 1 {
+            // Search bar (hidden on the Generate and Vault tabs)
+            if selectedTab != 1 && selectedTab != 3 {
                 searchBar
             }
 
@@ -122,6 +124,8 @@ struct MainView: View {
                     passwordGeneratorTab
                 case 2:
                     favoritesTab
+                case 3:
+                    vaultTab
                 default:
                     EmptyView()
                 }
@@ -135,11 +139,26 @@ struct MainView: View {
             Divider()
 
             HStack(spacing: 12) {
-                Button("Clear") {
-                    clipboardManager.clearClipboard()
+                if selectedTab == 3 && vaultManager.isVaultUnlocked {
+                    // Vault tab controls - only show when unlocked
+                    Button(action: {
+                        vaultManager.lockVault()
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "lock.shield.fill")
+                            Text("Lock Vault")
+                        }
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Lock the vault")
+                } else if selectedTab != 3 {
+                    // Clipboard and Favorites tabs
+                    Button("Clear") {
+                        clipboardManager.clearClipboard()
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Clear clipboard history (favorites will be preserved)")
                 }
-                .buttonStyle(.bordered)
-                .help("Clear clipboard history (favorites will be preserved)")
 
                 Spacer()
 
@@ -350,6 +369,10 @@ struct MainView: View {
         }
     }
 
+    private var vaultTab: some View {
+        VaultTabView()
+    }
+
     private var passwordGeneratorTab: some View {
         PasswordGeneratorView(onCopied: handleCopied)
     }
@@ -383,8 +406,3 @@ struct MainView: View {
         }
     }
 }
-
-//#Preview {
-//	MainView()
-//		.environmentObject(ClipboardManager())  // inject your shared or mock ClipboardManager
-//}

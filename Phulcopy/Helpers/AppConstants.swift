@@ -162,6 +162,16 @@ enum AppConstants {
 		static let privateModeUserInfoKey = "enabled"
 	}
 
+	// MARK: - Vault Configuration
+
+	struct Vault {
+		/// Require biometric (or device password) authentication on unlock
+		static let defaultRequireBiometric = true
+
+		/// Default auto-lock timer
+		static let defaultAutoLockTimer: VaultAutoLockTimer = .fiveMinutes
+	}
+
 	// MARK: - User Defaults Keys
 
 	struct UserDefaultsKeys {
@@ -187,5 +197,27 @@ enum AppConstants {
 		static let passwordMaskedByDefault = "passwordMaskedByDefault"
 		static let autoRegenerateEnabled = "autoRegenerateEnabled"
 		static let autoRegenerateInterval = "autoRegenerateInterval"
+
+		// Vault
+		static let vaultRequireBiometric = "vaultRequireBiometric"
+		static let vaultAutoLockTimer = "vaultAutoLockTimer"
+	}
+}
+
+// MARK: - Vault Auto Lock Timer
+
+enum VaultAutoLockTimer: String, CaseIterable, Codable {
+	case thirtySeconds = "30 Seconds"
+	case oneMinute = "1 Minute"
+	case fiveMinutes = "5 Minutes"
+	case never = "Never"
+
+	var timeInterval: TimeInterval {
+		switch self {
+		case .thirtySeconds: return 30
+		case .oneMinute: return 60
+		case .fiveMinutes: return 300
+		case .never: return .infinity
+		}
 	}
 }

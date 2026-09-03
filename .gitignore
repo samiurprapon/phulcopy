@@ -67,4 +67,9 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 
+# my custom
+play/**
+
+# Instruments traces
 *.trace
+

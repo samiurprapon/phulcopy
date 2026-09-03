@@ -27,6 +27,10 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
 
+	// Vault settings
+	@AppStorage(AppConstants.UserDefaultsKeys.vaultRequireBiometric) private var vaultRequireBiometric: Bool = AppConstants.Vault.defaultRequireBiometric
+	@AppStorage(AppConstants.UserDefaultsKeys.vaultAutoLockTimer) private var vaultAutoLockTimer: VaultAutoLockTimer = AppConstants.Vault.defaultAutoLockTimer
+
 	@State private var selectedTab = 0
 	@State private var showUpdateAlert = false
 	@State private var breakdown = ClipboardManager.StorageBreakdown(
@@ -319,6 +323,39 @@ struct SettingsView: View {
 						Toggle("", isOn: $startAtStartup)
 							.toggleStyle(.switch)
 				)
+			}
+
+			Divider()
+
+			// Vault Section
+			VStack(alignment: .leading, spacing: 16) {
+				Text("Vault")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				VStack(spacing: 12) {
+					settingRow(
+						title: "Require Biometric",
+						subtitle: "Authenticate with \(BiometricAuthService.shared.getBiometricName()) to unlock vault",
+						content:
+							Toggle("", isOn: $vaultRequireBiometric)
+								.toggleStyle(.switch)
+								.disabled(!BiometricAuthService.shared.isBiometricAvailable())
+					)
+
+					settingRow(
+						title: "Auto-Lock",
+						subtitle: "Automatically lock vault after period of inactivity",
+						content:
+							Picker("", selection: $vaultAutoLockTimer) {
+								ForEach(VaultAutoLockTimer.allCases, id: \.self) { option in
+									Text(option.rawValue).tag(option)
+								}
+							}
+							.pickerStyle(.menu)
+							.frame(width: 140)
+					)
+				}
 			}
 
 			Divider()

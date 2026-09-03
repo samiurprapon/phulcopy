@@ -14,6 +14,7 @@ struct ClipboardItemRow: View {
     let isActive: Bool
 
     @Environment(ClipboardManager.self) private var clipboardManager
+    @Environment(VaultManager.self) private var vaultManager
     // Read directly so toggling re-renders rows even past `.equatable()`
     // (DynamicProperty changes invalidate the row's own view node).
     @AppStorage(AppConstants.UserDefaultsKeys.showFullClipboardContent) private var showFullContent = false
@@ -103,6 +104,26 @@ struct ClipboardItemRow: View {
                     .buttonStyle(.borderless)
                     .opacity(isHovered || item.isFavorite ? 1.0 : 0.3)
                     .help("Toggle favorite")
+
+                    // Text-only: the vault stores strings, so the shield hides
+                    // for image/file clippings.
+                    if !item.isImageItem && item.filePaths == nil {
+                        Button {
+                            Task {
+                                // Vault insert first; only then drop the clipping.
+                                if await vaultManager.moveToVault(item) {
+                                    clipboardManager.deleteItem(item)
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "lock.shield")
+                                .font(.system(size: 14))
+                                .foregroundColor(.purple)
+                        }
+                        .buttonStyle(.borderless)
+                        .opacity(isHovered ? 1.0 : 0.3)
+                        .help("Move to vault")
+                    }
 
                     Button(action: { clipboardManager.deleteItem(item) }) {
                         Image(systemName: "trash")

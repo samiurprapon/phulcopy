@@ -136,7 +136,11 @@ jobs:
 
             ---
 
-            **Note**: This release is **ad-hoc signed but not Apple-notarized**, so macOS will show a Gatekeeper warning on first launch ("from an unidentified developer"). To open it, right-click the app and select **Open**, or run `xattr -dr com.apple.quarantine /Applications/Phulcopy.app` in Terminal. See the [README](https://github.com/${{ github.repository }}#readme) for full instructions.
+            **Note**: This release is **ad-hoc signed but not Apple-notarized**, so macOS will show a Gatekeeper warning on first launch ("from an unidentified developer"). To open it, right-click the app and select **Open**, or run 
+            ```bash
+            xattr -dr com.apple.quarantine /Applications/Phulcopy.app
+            ``` 
+            in Terminal. See the [README](https://github.com/${{ github.repository }}#readme) for full instructions.
           draft: false
           prerelease: false
           generate_release_notes: false

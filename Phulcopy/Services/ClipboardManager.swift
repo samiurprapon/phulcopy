@@ -518,6 +518,16 @@ final class ClipboardManager {
 		if didInsert { persistItems() } else { persistActiveItemId() }
 	}
 
+	/// Copies a vault secret to the pasteboard WITHOUT recording it — the
+	/// change-count sync below stops the poller from capturing the secret
+	/// into plain clipboard history.
+	func copyVaultSecret(_ content: String) {
+		let pasteboard = NSPasteboard.general
+		pasteboard.clearContents()
+		pasteboard.setString(content, forType: .string)
+		lastPasteboardChangeCount = pasteboard.changeCount
+	}
+
 	func setActiveItem(_ item: ClipboardItem) {
 		activeItemId = item.id
 		persistActiveItemId()
