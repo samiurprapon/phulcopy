@@ -20,6 +20,13 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutEnabled) private var globalShortcutEnabled: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutKeyCode) private var shortcutKeyCode: Int = GlobalShortcutManager.defaultKeyCode
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutModifiers) private var shortcutModifiers: Int = GlobalShortcutManager.defaultModifiers
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutLabel) private var shortcutLabel: String = GlobalShortcutManager.defaultLabel
+	@AppStorage(AppConstants.UserDefaultsKeys.focusSearchOnOpen) private var focusSearchOnOpen: Bool = true
+	@State private var isShortcutRecording = false
+	@State private var shortcutConflict = false
 	@AppStorage(AppConstants.UserDefaultsKeys.showFullClipboardContent) private var showFullContent: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
 	@AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
@@ -51,25 +58,16 @@ struct SettingsView: View {
 				.help("Back to clipboard")
 
 				Spacer()
-
-				Text("Settings")
-					.font(.headline)
-					.fontWeight(.semibold)
-
-				Spacer()
-
-				// Hidden spacer to center the title
-				HStack(spacing: 4) {
-					Image(systemName: "chevron.left")
-						.font(.system(size: 14, weight: .medium))
-					Text("Back")
-						.font(.system(size: 14, weight: .medium))
-				}
-				.opacity(0)
 			}
 			.padding(.horizontal, 16)
 			.padding(.vertical, 12)
 			.background(Color(NSColor.controlBackgroundColor))
+			// Title centered over the whole bar, clear of the Back button.
+			.overlay {
+				Text("Settings")
+					.font(.headline)
+					.allowsHitTesting(false)
+			}
 
 			// Modern tab picker
 			VStack(spacing: 0) {
@@ -138,21 +136,6 @@ struct SettingsView: View {
 
 	private var storageCapBytes: Int64 {
 		Int64(maxStorageMB) * 1_000_000
-	}
-
-	/// Menu shows only valid options, but the binding still snaps so legacy
-	/// off-list values resolve cleanly.
-	private var storageCapBinding: Binding<Int> {
-		Binding(
-			get: { nearestStorageOption(to: maxStorageMB) },
-			set: { maxStorageMB = $0 }
-		)
-	}
-
-	private func nearestStorageOption(to mb: Int) -> Int {
-		AppConstants.Storage.storageOptionsMB.min {
-			abs($0 - mb) < abs($1 - mb)
-		} ?? AppConstants.Storage.defaultMaxStorageMB
 	}
 
 	private static func byteText(_ mb: Int) -> String {
@@ -270,7 +253,7 @@ struct SettingsView: View {
 
 						Spacer()
 
-						Picker("Storage Limit", selection: storageCapBinding) {
+						Picker("Storage Limit", selection: $maxStorageMB) {
 							ForEach(AppConstants.Storage.storageOptionsMB, id: \.self) { mb in
 								Text(Self.byteText(mb))
 									.tag(mb)
@@ -319,6 +302,88 @@ struct SettingsView: View {
 						Toggle("", isOn: $startAtStartup)
 							.toggleStyle(.switch)
 				)
+			}
+
+			Divider()
+
+			VStack(alignment: .leading, spacing: 16) {
+				Text("HotKey")
+					.font(.headline)
+					.foregroundColor(.primary)
+
+				// Merged card: toggle + subtitle up top, recorder + reset
+				// beneath — same card visual as settingRow, built inline
+				// because its title-left/content-right split doesn't fit.
+				VStack(alignment: .leading, spacing: 12) {
+					HStack(alignment: .center, spacing: 16) {
+						VStack(alignment: .leading, spacing: 2) {
+							Text("Enable HotKey")
+								.font(.body)
+								.foregroundColor(.primary)
+							Text("Open Phulcopy anywhere with \(shortcutLabel)")
+								.font(.footnote)
+								.foregroundColor(.secondary)
+						}
+						.frame(maxWidth: .infinity, alignment: .leading)
+
+						Toggle("", isOn: $globalShortcutEnabled)
+							.toggleStyle(.switch)
+					}
+
+					HStack(spacing: 8) {
+						ShortcutRecorderField(
+							label: shortcutLabel,
+							isRecording: $isShortcutRecording
+						) { keyCode, modifiers, label in
+							shortcutConflict = false
+							shortcutKeyCode = keyCode
+							shortcutModifiers = modifiers
+							shortcutLabel = label
+						}
+
+						Button {
+							shortcutConflict = false
+							shortcutKeyCode = GlobalShortcutManager.defaultKeyCode
+							shortcutModifiers = GlobalShortcutManager.defaultModifiers
+							shortcutLabel = GlobalShortcutManager.defaultLabel
+						} label: {
+							HStack(spacing: 4) {
+								Image(systemName: "arrow.counterclockwise")
+								Text("Reset")
+							}
+							.font(.callout)
+						}
+						.buttonStyle(.borderless)
+						.help("Reset to \(GlobalShortcutManager.defaultLabel)")
+
+						Spacer()
+					}
+					.disabled(!globalShortcutEnabled)
+				}
+				.padding(.vertical, 8)
+				.padding(.horizontal, 12)
+				.background(
+					RoundedRectangle(cornerRadius: 8)
+						.fill(Color(NSColor.controlBackgroundColor).opacity(0.5))
+				)
+
+				if shortcutConflict {
+					Label("Already in use by another app. Pick a different shortcut.", systemImage: "exclamationmark.triangle.fill")
+						.font(.footnote)
+						.foregroundColor(.orange)
+						.padding(.horizontal, 12)
+				}
+
+				settingRow(
+					title: "Focus Search on Open",
+					subtitle: "Put the cursor in the search field when the popover opens",
+					content:
+						Toggle("", isOn: $focusSearchOnOpen)
+							.toggleStyle(.switch)
+				)
+			}
+			.onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.globalShortcutConflict)) { _ in
+				shortcutConflict = true
 			}
 
 			Divider()
@@ -432,14 +497,15 @@ struct SettingsView: View {
 							.padding(.top, 4)
 					}
 
-					// Download progress view
+					// Download progress view (indeterminate — no granular progress
+					// from the one-shot download API)
 					if updateService.isDownloadingUpdate {
 						VStack(spacing: 8) {
-							Text("Downloading: \(Int(updateService.downloadProgress * 100))%")
+							Text("Downloading...")
 								.font(.caption)
 								.foregroundColor(.secondary)
 
-							ProgressView(value: updateService.downloadProgress)
+							ProgressView()
 								.progressViewStyle(.linear)
 						}
 						.padding(.top, 8)

@@ -28,22 +28,19 @@ final class ClipboardManager {
 	@ObservationIgnored private static let encoder = JSONEncoder()
 	@ObservationIgnored private static let decoder = JSONDecoder()
 
-	/// Decoded row thumbnails, keyed by item id — rows must not decode image
-	/// bytes on every body evaluation.
-	@ObservationIgnored private let imageCache = NSCache<NSUUID, NSImage>()
+	/// Decoded thumbnails, keyed by item id / file path — rows must not decode
+	/// image bytes on every body evaluation.
+	@ObservationIgnored private let thumbnailCache = NSCache<NSString, NSImage>()
 
-	/// Decode-finish counters, keyed by item id / file path. Observable on
-	/// purpose: NSCache is not, so bumping these is what re-renders a row after
-	/// its background decode lands.
-	private var thumbnailVersions: [UUID: Int] = [:]
-	private var pathThumbnailVersions: [String: Int] = [:]
+	/// Decode-finish counters, keyed like the cache. Observable on purpose:
+	/// NSCache is not, so bumping these is what re-renders a row after its
+	/// background decode lands.
+	private var thumbnailVersions: [String: Int] = [:]
 
 	/// In-flight and failed-decode guards — the failed set stops broken payloads
 	/// from being re-requested on every body evaluation.
-	@ObservationIgnored private var pendingThumbnails: Set<UUID> = []
-	@ObservationIgnored private var pendingPathThumbnails: Set<String> = []
-	@ObservationIgnored private var failedThumbnails: Set<UUID> = []
-	@ObservationIgnored private var failedPathThumbnails: Set<String> = []
+	@ObservationIgnored private var pendingThumbnails: Set<String> = []
+	@ObservationIgnored private var failedThumbnails: Set<String> = []
 
 	/// The pasteboard does not retain data providers, so recent ones are kept
 	/// alive here in case a consumer still requests the lazy flavor.
@@ -53,9 +50,6 @@ final class ClipboardManager {
 	/// call, so results are cached by path (custom per-file icons are possible,
 	/// so keying by extension would be wrong).
 	@ObservationIgnored private let fileIconCache = NSCache<NSString, NSImage>()
-
-	/// Downsampled previews for image-file rows (stack layers), cached by path.
-	@ObservationIgnored private let fileThumbnailCache = NSCache<NSString, NSImage>()
 
 	/// Referenced-set snapshot from the last orphan sweep — skips directory
 	/// listings on persists that changed no image references.
@@ -241,7 +235,7 @@ final class ClipboardManager {
 		)
 		insert(newItem)
 		// Warm the thumbnail now so the first popover open after a copy is free.
-		requestThumbnail(for: newItem)
+		requestThumbnail(key: newItem.id.uuidString, makeSource: Self.payloadSource(for: newItem))
 	}
 
 	private func addClipboardFiles(paths: [String]) {
@@ -318,48 +312,13 @@ final class ClipboardManager {
 	/// cold-init along). Returns nil on the first pass; the version bump in the
 	/// decode completion re-renders the row with the cached thumbnail.
 	func image(for item: ClipboardItem) -> NSImage? {
-		_ = thumbnailVersions[item.id] // registers observation for the row
-		if let cached = imageCache.object(forKey: item.id as NSUUID) {
+		let key = item.id.uuidString
+		_ = thumbnailVersions[key] // registers observation for the row
+		if let cached = thumbnailCache.object(forKey: key as NSString) {
 			return cached
 		}
-		requestThumbnail(for: item)
+		requestThumbnail(key: key, makeSource: Self.payloadSource(for: item))
 		return nil
-	}
-
-	/// Decodes the item's payload into the thumbnail cache on a utility queue.
-	private func requestThumbnail(for item: ClipboardItem) {
-		let id = item.id
-		guard !pendingThumbnails.contains(id), !failedThumbnails.contains(id)
-		else { return }
-		pendingThumbnails.insert(id)
-
-		Task.detached(priority: .utility) {
-			// Payload read stays off the main thread too — the full-file read
-			// there was a per-miss scroll hitch. (Inline of imageDataPayload:
-			// the instance method would hop back to the caller's actor.)
-			let data = item.imageData
-				?? item.imageFileName.flatMap(ClipboardImageStore.read(fileName:))
-			guard let data else {
-				await MainActor.run {
-					self.pendingThumbnails.remove(id)
-					self.failedThumbnails.insert(id)
-				}
-				return
-			}
-			let thumbnail = Self.downsampledThumbnail(
-				from: CGImageSourceCreateWithData(data as CFData, nil),
-				maxPixelSize: 128
-			)
-			await MainActor.run {
-				self.pendingThumbnails.remove(id)
-				if let thumbnail {
-					self.imageCache.setObject(thumbnail, forKey: id as NSUUID)
-					self.thumbnailVersions[id, default: 0] += 1
-				} else {
-					self.failedThumbnails.insert(id)
-				}
-			}
-		}
 	}
 
 	/// ImageIO thumbnail path: decodes downsampled (no full-pixel decode, EXIF
@@ -400,32 +359,46 @@ final class ClipboardManager {
 	/// Returns nil for non-image or missing files. Decodes off the main thread
 	/// like image(for:) — same version-bump re-render contract.
 	func fileThumbnail(for path: String) -> NSImage? {
-		_ = pathThumbnailVersions[path] // registers observation for the row
-		if let cached = fileThumbnailCache.object(forKey: path as NSString) {
+		_ = thumbnailVersions[path] // registers observation for the row
+		if let cached = thumbnailCache.object(forKey: path as NSString) {
 			return cached
 		}
-		requestPathThumbnail(for: path)
+		requestThumbnail(key: path, makeSource: Self.fileSource(for: path))
 		return nil
 	}
 
-	/// Decodes an image-file preview into the cache on a utility queue.
-	private func requestPathThumbnail(for path: String) {
-		guard !pendingPathThumbnails.contains(path), !failedPathThumbnails.contains(path)
-		else { return }
-		pendingPathThumbnails.insert(path)
+	/// Source builders run off the main thread inside the decode task. The
+	/// item one reads the payload there too — the full-file read on the main
+	/// thread was a per-miss scroll hitch. (Static on purpose: the instance
+	/// method would hop back to the caller's actor.)
+	private static func payloadSource(for item: ClipboardItem) -> @Sendable () -> CGImageSource? {
+		{
+			let data = item.imageData
+				?? item.imageFileName.flatMap(ClipboardImageStore.read(fileName:))
+			return data.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
+		}
+	}
+
+	private static func fileSource(for path: String) -> @Sendable () -> CGImageSource? {
+		{ CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) }
+	}
+
+	/// Decodes a thumbnail into the cache on a utility queue; the version bump
+	/// on completion re-renders dependents. A nil source (missing payload or
+	/// unrecognizable file) lands in the failed set and is not re-requested.
+	private func requestThumbnail(key: String, makeSource: @escaping @Sendable () -> CGImageSource?) {
+		guard !pendingThumbnails.contains(key), !failedThumbnails.contains(key) else { return }
+		pendingThumbnails.insert(key)
 
 		Task.detached(priority: .utility) {
-			let thumbnail = Self.downsampledThumbnail(
-				from: CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
-				maxPixelSize: 128
-			)
+			let thumbnail = Self.downsampledThumbnail(from: makeSource(), maxPixelSize: 128)
 			await MainActor.run {
-				self.pendingPathThumbnails.remove(path)
+				self.pendingThumbnails.remove(key)
 				if let thumbnail {
-					self.fileThumbnailCache.setObject(thumbnail, forKey: path as NSString)
-					self.pathThumbnailVersions[path, default: 0] += 1
+					self.thumbnailCache.setObject(thumbnail, forKey: key as NSString)
+					self.thumbnailVersions[key, default: 0] += 1
 				} else {
-					self.failedPathThumbnails.insert(path)
+					self.failedThumbnails.insert(key)
 				}
 			}
 		}
@@ -563,23 +536,14 @@ final class ClipboardManager {
 
 	/// Debounced-path persist: snapshot on the main thread, then encode + write
 	/// + sweep off it — the full-history encode could land mid-scroll after any
-	/// mutation. (Local encoder: the shared static one is not Sendable.)
+	/// mutation.
 	private func persistDebounced() {
 		persistActiveItemId()
 		let items = clipboardItems
 		let favorites = favoriteItems
 		let sweep = sweepOrphanImages()
 		Task.detached(priority: .utility) {
-			let encoder = JSONEncoder()
-			if let encoded = try? encoder.encode(items) {
-				UserDefaults.standard.set(encoded, forKey: "clipboardItems")
-			}
-			if let encoded = try? encoder.encode(favorites) {
-				UserDefaults.standard.set(encoded, forKey: "favoriteItems")
-			}
-			if let sweep {
-				ClipboardImageStore.sweep(keepingReferenced: sweep)
-			}
+			Self.writeStores(items, favorites, sweep: sweep)
 		}
 	}
 
@@ -587,14 +551,26 @@ final class ClipboardManager {
 	/// must not wait out the debounce window (and a detached task would not
 	/// survive termination).
 	private func persistItemsNow() {
-		if let encoded = try? Self.encoder.encode(clipboardItems) {
+		Self.writeStores(clipboardItems, favoriteItems, sweep: sweepOrphanImages())
+		persistActiveItemId()
+	}
+
+	/// Shared encode+write tail for both persist paths. Local encoder: the
+	/// shared static one is not Sendable, and the detached path must not touch
+	/// instance state.
+	private static func writeStores(
+		_ items: [ClipboardItem],
+		_ favorites: [ClipboardItem],
+		sweep: Set<String>?
+	) {
+		let encoder = JSONEncoder()
+		if let encoded = try? encoder.encode(items) {
 			UserDefaults.standard.set(encoded, forKey: "clipboardItems")
 		}
-		if let encoded = try? Self.encoder.encode(favoriteItems) {
+		if let encoded = try? encoder.encode(favorites) {
 			UserDefaults.standard.set(encoded, forKey: "favoriteItems")
 		}
-		persistActiveItemId()
-		if let sweep = sweepOrphanImages() {
+		if let sweep {
 			ClipboardImageStore.sweep(keepingReferenced: sweep)
 		}
 	}
@@ -792,9 +768,9 @@ final class ClipboardManager {
 		// scroll-past items decode lazily via image(for:).
 		for item in clipboardItems.prefix(AppConstants.Clipboard.defaultDisplayLimit) {
 			if item.isImageItem {
-				requestThumbnail(for: item)
+				requestThumbnail(key: item.id.uuidString, makeSource: Self.payloadSource(for: item))
 			} else if let path = item.filePaths?.first {
-				requestPathThumbnail(for: path)
+				requestThumbnail(key: path, makeSource: Self.fileSource(for: path))
 			}
 		}
 	}

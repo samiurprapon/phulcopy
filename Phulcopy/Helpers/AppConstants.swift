@@ -160,6 +160,18 @@ enum AppConstants {
 		/// userInfo[privateModeUserInfoKey] = Bool.
 		static let privateModeChanged = Notification.Name("io.prapon.Phulcopy.privateModeChanged")
 		static let privateModeUserInfoKey = "enabled"
+
+		/// Posted when the global hot key fires (delivered on the main thread).
+		static let globalShortcutPressed = Notification.Name("io.prapon.Phulcopy.globalShortcutPressed")
+
+		/// Posted when hot-key registration fails — the combination is owned by another app.
+		static let globalShortcutConflict = Notification.Name("io.prapon.Phulcopy.globalShortcutConflict")
+
+		/// Posted while the Settings shortcut recorder has focus.
+		/// userInfo[shortcutRecordingUserInfoKey] = Bool. True → AppDelegate
+		/// unregisters the hot key so recording the current combination can't fire it.
+		static let shortcutRecordingChanged = Notification.Name("io.prapon.Phulcopy.shortcutRecordingChanged")
+		static let shortcutRecordingUserInfoKey = "waiting"
 	}
 
 	// MARK: - User Defaults Keys
@@ -171,6 +183,14 @@ enum AppConstants {
 		static let startAtStartup = "startAtStartup"
 		static let autoCheckUpdates = "autoCheckUpdates"
 		static let privateMode = "privateMode"
+		static let globalShortcutEnabled = "globalShortcutEnabled"
+
+		// Global shortcut (Carbon keyCode / modifier bits / display label)
+		static let globalShortcutKeyCode = "globalShortcutKeyCode"
+		static let globalShortcutModifiers = "globalShortcutModifiers"
+		static let globalShortcutLabel = "globalShortcutLabel"
+
+		static let focusSearchOnOpen = "focusSearchOnOpen"
 
 		// Storage
 		static let maxStorageMB = "maxStorageMB"

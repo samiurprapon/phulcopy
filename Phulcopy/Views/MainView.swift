@@ -15,6 +15,7 @@ struct MainView: View {
     @State private var showingSettings = false
     @AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
     @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
+    @AppStorage(AppConstants.UserDefaultsKeys.focusSearchOnOpen) private var focusSearchOnOpen: Bool = true
     @AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
     @AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
     @State private var showCopiedMessage: Bool = false
@@ -162,10 +163,11 @@ struct MainView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
             // The hosting controller is cached/reused across open-close cycles,
-            // so reset focus whenever the popover re-shows — keeps the field
-            // strictly click-to-focus even after a focused close.
+            // so re-apply focus whenever the popover re-shows, following the
+            // Focus Search on Open setting (AppDelegate skips its
+            // firstResponder resign while the setting is on).
             if let visible = note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool, visible {
-                searchFocused = false
+                searchFocused = focusSearchOnOpen
             }
         }
     }
@@ -247,21 +249,21 @@ struct MainView: View {
         .padding(.bottom, 8)
     }
 
-    /// Shown when the source list is non-empty but the query matched nothing.
-    @ViewBuilder
-    private func emptySearchState() -> some View {
-        let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    /// Shared empty state — icon, title, hint — for empty sources and empty
+    /// search results alike.
+    private func emptyState(icon: String, title: String, hint: String) -> some View {
         VStack(spacing: 12) {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: icon)
                 .font(.largeTitle)
                 .foregroundColor(.secondary)
-            Text("No matches for \"\(term)\"")
+            Text(title)
                 .font(.headline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
-            Text("Try a different search term")
+            Text(hint)
                 .font(.subheadline)
                 .foregroundColor(.primary)
+                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(40)
@@ -306,22 +308,14 @@ struct MainView: View {
         ScrollView {
             LazyVStack(spacing: 4) {
                 if source.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: emptyIcon)
-                            .font(.largeTitle)
-                            .foregroundColor(.secondary)
-                        Text(emptyTitle)
-                            .font(.headline)
-                            .foregroundColor(.secondary)
-                        Text(emptyHint)
-                            .font(.subheadline)
-                            .foregroundColor(.primary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(40)
+                    emptyState(icon: emptyIcon, title: emptyTitle, hint: emptyHint)
                 } else if filtered.isEmpty {
-                    emptySearchState()
+                    let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    emptyState(
+                        icon: "magnifyingglass",
+                        title: "No matches for \"\(term)\"",
+                        hint: "Try a different search term"
+                    )
                 } else {
                     ForEach(
                         Array(filtered.enumerated()),
