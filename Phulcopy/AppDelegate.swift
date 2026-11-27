@@ -23,12 +23,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var popover: NSPopover?
     var clipboardManager = ClipboardManager()
     var updateService = UpdateService()
+    let totpStore = TOTPStore()
     var hostingController: NSViewController?
     private var baseIcon: NSImage?
     private var lastPrivateMode: Bool = false
     private var defaultsObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        applyAppearance()
         setupMenuBar()
         observePrivateMode()
         observeDismissPopover()
@@ -98,6 +100,7 @@ private func setupMenuBar() {
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
+            self.applyAppearance()
             let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
             if isPrivate != self.lastPrivateMode {
                 self.updateStatusBarIcon()
@@ -107,6 +110,15 @@ private func setupMenuBar() {
                     userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
                 )
             }
+        }
+    }
+
+    /// Applies the Light/Dark/System preference app-wide (the popover follows
+    /// NSApp). Skips redundant sets — this runs on every defaults change.
+    private func applyAppearance() {
+        let appearance = AppearanceMode.current.nsAppearance
+        if NSApp.appearance?.name != appearance?.name {
+            NSApp.appearance = appearance
         }
     }
 
@@ -165,7 +177,9 @@ private func setupMenuBar() {
         let controller = NSHostingController(
             rootView: MainView()
                 .environment(clipboardManager)
+                .environment(totpStore)
                 .environmentObject(updateService)
+                .themedRoot()
                 .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )
         controller.view.frame = NSRect(x: 0, y: 0, width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)

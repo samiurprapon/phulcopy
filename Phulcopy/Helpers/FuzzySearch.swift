@@ -115,6 +115,17 @@ func fuzzyFilter(
 	query: String,
 	limit: Int? = nil
 ) -> [ClipboardItem] {
+	fuzzyFilter(items, query: query, limit: limit, text: \.content)
+}
+
+/// Generic form of `fuzzyFilter`: same ordering rules, matching the string
+/// `text` extracts from each element. Ties keep input order.
+func fuzzyFilter<Element>(
+	_ items: [Element],
+	query: String,
+	limit: Int? = nil,
+	text: (Element) -> String
+) -> [Element] {
 	let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 	if trimmed.isEmpty {
 		guard let limit else { return items }
@@ -125,13 +136,13 @@ func fuzzyFilter(
 	let queryChars = normalizedQuery(trimmed)
 
 	let ranked = items.enumerated().compactMap { idx, item ->
-		(score: Int, idx: Int, item: ClipboardItem)? in
-		guard let score = item.content.score(against: queryChars) else { return nil }
+		(score: Int, idx: Int, item: Element)? in
+		guard let score = text(item).score(against: queryChars) else { return nil }
 		return (score, idx, item)
 	}
 	.sorted {
 		if $0.score != $1.score { return $0.score > $1.score } // relevance first
-		return $0.idx < $1.idx // newer first on tie
+		return $0.idx < $1.idx // input order on tie
 	}
 	.map(\.item)
 

@@ -518,6 +518,19 @@ final class ClipboardManager {
 		if didInsert { persistItems() } else { persistActiveItemId() }
 	}
 
+	/// Copies a 2FA code without recording it anywhere: the change count is
+	/// marked as seen so polling skips it, and the concealed flavor asks other
+	/// clipboard managers (nspasteboard.org convention) to ignore it too.
+	func copyOneTimeCode(_ code: String) {
+		let pasteboard = NSPasteboard.general
+		pasteboard.clearContents()
+		let item = NSPasteboardItem()
+		item.setString(code, forType: .string)
+		item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+		pasteboard.writeObjects([item])
+		lastPasteboardChangeCount = pasteboard.changeCount
+	}
+
 	func setActiveItem(_ item: ClipboardItem) {
 		activeItemId = item.id
 		persistActiveItemId()

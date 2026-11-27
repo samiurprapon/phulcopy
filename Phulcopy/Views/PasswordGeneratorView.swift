@@ -11,6 +11,7 @@ struct PasswordGeneratorView: View {
 	var onCopied: () -> Void
 
 	@Environment(ClipboardManager.self) private var clipboardManager
+	@Environment(\.themeAccent) private var accent
 
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordLength) private var length: Int = AppConstants.Password.defaultLength
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordUseLowercase) private var useLowercase: Bool = true
@@ -133,7 +134,7 @@ struct PasswordGeneratorView: View {
 			strengthMeter
 		}
 		.padding(12)
-		.background(RoundedRectangle(cornerRadius: 8).fill(Color(NSColor.controlBackgroundColor)))
+		.themedCard()
 	}
 
 	private var lengthSection: some View {
@@ -180,7 +181,7 @@ struct PasswordGeneratorView: View {
 		if poolIsEmpty {
 			Text("Select at least one character set")
 				.font(.caption)
-				.foregroundColor(.orange)
+				.foregroundColor(Theme.warning)
 		}
 	}
 
@@ -189,11 +190,11 @@ struct PasswordGeneratorView: View {
 			GeometryReader { geo in
 				ZStack(alignment: .leading) {
 					// Track (elapsed region)
-					RoundedRectangle(cornerRadius: 8)
-						.fill(Color.accentColor.opacity(0.3))
+					RoundedRectangle(cornerRadius: Theme.Radius.large)
+						.fill(accent.opacity(0.35))
 					// Remaining-time fill (depletes 100% → 0%)
-					RoundedRectangle(cornerRadius: 8)
-						.fill(Color.accentColor)
+					RoundedRectangle(cornerRadius: Theme.Radius.large)
+						.fill(accent)
 						.frame(width: geo.size.width * effectiveProgress)
 					// Label
 					Label {

@@ -9,19 +9,75 @@ import AppKit
 import Foundation
 import SwiftUI
 
+/// Top-level sections, listed in rail order. Grouped as History (Clipboard,
+/// Favorites) and Security (Generate, Authenticator).
+enum MainTab: String, CaseIterable {
+    case clipboard
+    case favorites
+    case generate
+    case authenticator
+
+    enum Group { case history, security }
+
+    var group: Group {
+        switch self {
+        case .clipboard, .favorites: .history
+        case .generate, .authenticator: .security
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .clipboard: "Clipboard"
+        case .favorites: "Favorites"
+        case .generate: "Generate"
+        case .authenticator: "Authenticator"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .clipboard: "doc.on.clipboard"
+        case .favorites: "star"
+        case .generate: "key.horizontal"
+        case .authenticator: "checkmark.shield"
+        }
+    }
+
+    var selectedIcon: String {
+        switch self {
+        case .clipboard: "doc.on.clipboard.fill"
+        case .favorites: "star.fill"
+        case .generate: "key.horizontal.fill"
+        case .authenticator: "checkmark.shield.fill"
+        }
+    }
+
+    var isSearchable: Bool { self != .generate }
+
+    var searchPrompt: String {
+        self == .authenticator ? "Search accounts" : "Search clippings"
+    }
+}
+
 struct MainView: View {
     @Environment(ClipboardManager.self) private var clipboardManager
-    @State private var selectedTab = 0
+    @Environment(TOTPStore.self) private var totpStore
+    @Environment(\.themeAccent) private var accent
+    @AppStorage(AppConstants.UserDefaultsKeys.selectedMainTab) private var selectedTab: MainTab = .clipboard
     @State private var showingSettings = false
     @AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
     @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
     @AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
     @AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
     @State private var showCopiedMessage: Bool = false
+    @State private var copiedMessage = "Password Copied"
     // Per-tab search queries — the single search bar is routed to the active
-    // tab's store so Clipboard and Favorites keep independent queries.
+    // tab's store so each searchable tab keeps an independent query.
     @State private var clipboardSearchText: String = ""
     @State private var favoritesSearchText: String = ""
+    @State private var totpSearchText: String = ""
+    @State private var showingTOTPAddForm = false
     // Rows rendered so far; grows by loadChunkSize as the sentinel row
     // (bottom of the LazyVStack) scrolls into view. Never shrinks —
     // it's just a prefix cap over an already-lazy stack.
@@ -33,129 +89,35 @@ struct MainView: View {
 
     var body: some View {
         ZStack {
+            // Both screens share the same rail frame, so a cross-fade reads as
+            // swapping the rail's contents; a slide would move the rail too.
             if showingSettings {
-                // Settings slides in from the trailing edge (nav push).
                 SettingsView(showingSettings: $showingSettings)
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .trailing).combined(with: .opacity),
-                        removal: .move(edge: .trailing).combined(with: .opacity)
-                    ))
+                    .transition(.opacity)
             } else {
-                // Home exits to leading on push, returns from leading on back.
-                mainClipboardView
-                    .transition(.asymmetric(
-                        insertion: .move(edge: .leading).combined(with: .opacity),
-                        removal: .move(edge: .leading).combined(with: .opacity)
-                    ))
+                homeView
+                    .transition(.opacity)
             }
 
-            // Full-screen "Password Copied" confirmation
+            // Full-screen copy confirmation
             if showCopiedMessage {
                 copiedOverlay
                     .transition(.opacity)
             }
         }
         // Drives both the gear (open) and SettingsView's back button (close).
-        .animation(.easeInOut(duration: 0.25), value: showingSettings)
+        .animation(.easeInOut(duration: 0.2), value: showingSettings)
     }
 
     // MARK: - Layout
 
-    private var mainClipboardView: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Image("Phulcopy")
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .background(Color(NSColor.controlBackgroundColor))
-                    .frame(width: 24, height: 24)
-                    .font(.title2)
-
-                Text("Phulcopy")
-                    .font(.headline)
-                    .fontWeight(.semibold)
-
-                Spacer()
-
-                Button {
-                    privateMode.toggle()
-                } label: {
-                    Image(systemName: privateMode ? "eye.slash" : "eye")
-                        .font(.title3)
-                        .foregroundColor(privateMode ? .orange : .secondary)
-                }
-                .buttonStyle(.borderless)
-                .help(privateMode ? "Private Mode is ON — copies are not being captured" : "Private Mode is OFF")
-
-                Button(action: {
-                    showingSettings = true
-                }) {
-                    Image(systemName: "gear")
-                        .font(.title3)
-                }
-                .buttonStyle(.borderless)
-                .help("Preferences")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(Color(NSColor.controlBackgroundColor))
-
-            Picker("", selection: $selectedTab) {
-                Text("Clipboard").tag(0)
-                Text("Generate").tag(1)
-                Text("Favorites").tag(2)
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-
-            // Search bar (hidden on the Generate tab)
-            if selectedTab != 1 {
-                searchBar
-            }
-
-            Group {
-                switch selectedTab {
-                case 0:
-                    clipboardTab
-                case 1:
-                    passwordGeneratorTab
-                case 2:
-                    favoritesTab
-                default:
-                    EmptyView()
-                }
-            }
-            // Tapping any list/control area below the search bar releases focus
-            // from the field (simultaneous — does not block row buttons).
-            .simultaneousGesture(
-                TapGesture().onEnded { searchFocused = false }
-            )
-
+    private var homeView: some View {
+        HStack(spacing: 0) {
+            sidebar
             Divider()
-
-            HStack(spacing: 12) {
-                Button("Clear") {
-                    clipboardManager.clearClipboard()
-                }
-                .buttonStyle(.bordered)
-                .help("Clear clipboard history (favorites will be preserved)")
-
-                Spacer()
-
-                Button("Quit") {
-                    NSApplication.shared.terminate(nil)
-                }
-                .buttonStyle(.bordered)
-                .help("Quit Phulcopy")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .background(Color(NSColor.controlBackgroundColor))
-            .simultaneousGesture(
-                TapGesture().onEnded { searchFocused = false }
-            )
+            contentColumn
         }
+        .background(Theme.contentBackground)
         .onChange(of: selectedTab) { _, _ in
             // Switching tabs unfocuses the search field; per-tab queries are preserved.
             searchFocused = false
@@ -170,11 +132,159 @@ struct MainView: View {
         }
     }
 
+    // MARK: - Sidebar
+
+    private var sidebar: some View {
+        SidebarRail {
+            Image("Phulcopy")
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 26, height: 26)
+                .padding(.bottom, 4)
+                .help(AppConstants.appName)
+
+            SidebarDivider()
+
+            ForEach(MainTab.allCases.filter { $0.group == .history }, id: \.self, content: railButton)
+
+            SidebarDivider()
+
+            ForEach(MainTab.allCases.filter { $0.group == .security }, id: \.self, content: railButton)
+        } bottom: {
+            SidebarButton(systemImage: "gear", title: "Preferences") {
+                showingSettings = true
+            }
+            SidebarButton(systemImage: "power", title: "Quit Phulcopy") {
+                NSApplication.shared.terminate(nil)
+            }
+        }
+        .simultaneousGesture(
+            TapGesture().onEnded { searchFocused = false }
+        )
+    }
+
+    private func railButton(_ tab: MainTab) -> some View {
+        SidebarButton(
+            systemImage: selectedTab == tab ? tab.selectedIcon : tab.icon,
+            title: tab.title,
+            isSelected: selectedTab == tab
+        ) {
+            selectedTab = tab
+        }
+    }
+
+    // MARK: - Content
+
+    private var contentColumn: some View {
+        VStack(spacing: 0) {
+            contentHeader
+
+            if selectedTab.isSearchable && !(selectedTab == .authenticator && showingTOTPAddForm) {
+                searchBar
+            }
+
+            Group {
+                switch selectedTab {
+                case .clipboard:
+                    clipboardTab
+                case .favorites:
+                    favoritesTab
+                case .generate:
+                    PasswordGeneratorView(onCopied: { handleCopied(message: "Password Copied") })
+                case .authenticator:
+                    TOTPView(
+                        searchText: totpSearchText,
+                        showingAddForm: $showingTOTPAddForm,
+                        onCopied: { handleCopied(message: $0) }
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // Tapping any list/control area below the search bar releases focus
+            // from the field (simultaneous — does not block row buttons).
+            .simultaneousGesture(
+                TapGesture().onEnded { searchFocused = false }
+            )
+        }
+    }
+
+    private var contentHeader: some View {
+        PaneHeader(title: selectedTab.title, subtitle: headerSubtitle) {
+            headerActions
+
+            Button {
+                privateMode.toggle()
+            } label: {
+                // Expands into a labeled warning pill while ON so the paused
+                // capture state is impossible to miss.
+                HStack(spacing: 4) {
+                    Image(systemName: privateMode ? "eye.slash.fill" : "eye")
+                        .font(.system(size: privateMode ? 11 : 15))
+                    if privateMode {
+                        Text("Private")
+                            .font(.caption.weight(.semibold))
+                    }
+                }
+                .foregroundColor(privateMode ? Theme.warning : .secondary)
+                .padding(.horizontal, privateMode ? 8 : 0)
+                .padding(.vertical, privateMode ? 3 : 0)
+                .background(Capsule().fill(privateMode ? Theme.warning.opacity(0.15) : .clear))
+            }
+            .buttonStyle(.borderless)
+            .help(privateMode ? "Private Mode is ON — copies are not being captured" : "Private Mode is OFF")
+        }
+    }
+
+    private var headerSubtitle: String? {
+        switch selectedTab {
+        case .clipboard:
+            return countLabel(clipboardManager.clipboardItems.count, "item")
+        case .favorites:
+            return countLabel(clipboardManager.favoriteItems.count, "item")
+        case .generate:
+            return "Secure random passwords"
+        case .authenticator:
+            return countLabel(totpStore.accounts.count, "account")
+        }
+    }
+
+    private func countLabel(_ count: Int, _ noun: String) -> String {
+        "\(count) \(noun)\(count == 1 ? "" : "s")"
+    }
+
+    @ViewBuilder
+    private var headerActions: some View {
+        switch selectedTab {
+        case .clipboard:
+            Button("Clear") {
+                clipboardManager.clearClipboard()
+            }
+            .controlSize(.small)
+            .disabled(clipboardManager.clipboardItems.isEmpty)
+            .help("Clear clipboard history (favorites will be preserved)")
+        case .authenticator:
+            Button {
+                showingTOTPAddForm = true
+            } label: {
+                Label("Add", systemImage: "plus")
+            }
+            .controlSize(.small)
+            .disabled(showingTOTPAddForm)
+            .help("Add an account from a setup key or otpauth:// link")
+        case .favorites, .generate:
+            EmptyView()
+        }
+    }
+
     // MARK: - Search
 
-    /// Active query for the currently visible searchable tab (Clipboard or Favorites).
+    /// Active query for the currently visible searchable tab.
     private var searchText: String {
-        selectedTab == 2 ? favoritesSearchText : clipboardSearchText
+        switch selectedTab {
+        case .favorites: favoritesSearchText
+        case .authenticator: totpSearchText
+        default: clipboardSearchText
+        }
     }
 
     /// What the single TextField binds to — writes go to the active tab's store.
@@ -182,8 +292,11 @@ struct MainView: View {
         Binding(
             get: { searchText },
             set: { newValue in
-                if selectedTab == 2 { favoritesSearchText = newValue }
-                else { clipboardSearchText = newValue }
+                switch selectedTab {
+                case .favorites: favoritesSearchText = newValue
+                case .authenticator: totpSearchText = newValue
+                default: clipboardSearchText = newValue
+                }
             }
         )
     }
@@ -206,7 +319,7 @@ struct MainView: View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13))
                 .foregroundColor(.secondary)
-            TextField("Search clippings", text: activeSearchBinding)
+            TextField(selectedTab.searchPrompt, text: activeSearchBinding)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
                 .autocorrectionDisabled()
@@ -225,25 +338,19 @@ struct MainView: View {
                 .help("Clear search")
             }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 6)
-                .fill(Color(NSColor.controlBackgroundColor))
-        )
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .themedCard(radius: Theme.Radius.large)
         .overlay(
-            RoundedRectangle(cornerRadius: 6)
-                .stroke(
-                    searchFocused ? Color.accentColor.opacity(0.65) : Color(NSColor.separatorColor),
-                    lineWidth: searchFocused ? 1.5 : 0.5
-                )
+            RoundedRectangle(cornerRadius: Theme.Radius.large)
+                .strokeBorder(accent.opacity(searchFocused ? 0.7 : 0), lineWidth: 1.5)
         )
+        .animation(.easeOut(duration: 0.15), value: searchFocused)
         .onKeyPress(.escape) {
             searchFocused = false
             return .handled
         }
         .padding(.horizontal, 16)
-        .padding(.top, 4)
         .padding(.bottom, 8)
     }
 
@@ -350,29 +457,31 @@ struct MainView: View {
         }
     }
 
-    private var passwordGeneratorTab: some View {
-        PasswordGeneratorView(onCopied: handleCopied)
-    }
-
     // MARK: - Copied Overlay
 
     private var copiedOverlay: some View {
         ZStack {
-            Color.black.opacity(0.45)
-            VStack(spacing: 12) {
+            Theme.scrim
+            VStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 48))
-                    .foregroundColor(.green)
-                Text("Password Copied")
+                    .font(.system(size: 44))
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, accent)
+                Text(copiedMessage)
                     .font(.headline)
-                    .foregroundColor(.white)
             }
+            .padding(.horizontal, 32)
+            .padding(.vertical, 22)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.xLarge))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.xLarge).strokeBorder(Theme.cardStroke, lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
     }
 
-    private func handleCopied() {
+    private func handleCopied(message: String) {
+        copiedMessage = message
         let duration = copiedMessageDuration
         withAnimation { showCopiedMessage = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [closePopoverAfterCopy] in

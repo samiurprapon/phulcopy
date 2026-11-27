@@ -18,12 +18,13 @@ struct ClipboardItemRow: View {
     // (DynamicProperty changes invalidate the row's own view node).
     @AppStorage(AppConstants.UserDefaultsKeys.showFullClipboardContent) private var showFullContent = false
     @State private var isHovered = false
+    @Environment(\.themeAccent) private var accent
 
     var body: some View {
         Button(action: { clipboardManager.copyToClipboard(item) }) {
             HStack(alignment: .top, spacing: 12) {
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(isActive ? Color.accentColor : Color.clear)
+                    .fill(isActive ? accent : Color.clear)
                     .frame(width: 3)
                     .frame(maxHeight: .infinity)
 
@@ -98,7 +99,7 @@ struct ClipboardItemRow: View {
                             systemName: item.isFavorite ? "star.fill" : "star"
                         )
                         .font(.system(size: 14))
-                        .foregroundColor(item.isFavorite ? .yellow : .secondary)
+                        .foregroundColor(item.isFavorite ? Theme.favorite : .secondary)
                     }
                     .buttonStyle(.borderless)
                     .opacity(isHovered || item.isFavorite ? 1.0 : 0.3)
@@ -107,7 +108,7 @@ struct ClipboardItemRow: View {
                     Button(action: { clipboardManager.deleteItem(item) }) {
                         Image(systemName: "trash")
                             .font(.system(size: 14))
-                            .foregroundColor(.red)
+                            .foregroundColor(Theme.danger)
                     }
                     .buttonStyle(.borderless)
                     .opacity(isHovered ? 1.0 : 0.3)
@@ -117,8 +118,8 @@ struct ClipboardItemRow: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isActive ? Color.accentColor.opacity(0.15) : (isHovered ? Color.accentColor.opacity(0.08) : Color.clear))
+                RoundedRectangle(cornerRadius: Theme.Radius.medium)
+                    .fill(Theme.rowFill(accent: accent, isActive: isActive, isHovered: isHovered))
             )
             .contentShape(Rectangle())
         }
