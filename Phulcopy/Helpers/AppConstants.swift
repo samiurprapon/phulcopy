@@ -100,7 +100,8 @@ enum AppConstants {
 	// MARK: - UI Configuration
 
 	struct UI {
-		static let popoverSize = NSSize(width: 400, height: 500)
+		/// Width includes the 52pt sidebar rail
+		static let popoverSize = NSSize(width: 440, height: 520)
 
 		static let menuBarIconSize: CGFloat = 18
 
@@ -145,6 +146,29 @@ enum AppConstants {
 		static let maxAutoRegenInterval: Double = 60.0
 	}
 
+	// MARK: - TOTP (2FA) Configuration
+
+	struct TOTP {
+		/// Code length when a setup key or URI does not specify one
+		static let defaultDigits = 6
+
+		/// Code lengths accepted from otpauth:// URIs and the add form
+		static let allowedDigits = 6...8
+
+		/// Code lifetime (seconds) when not specified
+		static let defaultPeriod = 30
+
+		/// Periods selectable in the add form's advanced options
+		static let periodOptions = [30, 60]
+
+		/// Remaining seconds at which the countdown turns to a warning tint
+		static let expiryWarningSeconds = 5
+
+		/// Keychain item holding the encoded account list
+		static let keychainService = "io.prapon.Phulcopy.totp"
+		static let keychainAccount = "accounts"
+	}
+
 	// MARK: - Notifications
 
 	struct Notifications {
@@ -187,5 +211,15 @@ enum AppConstants {
 		static let passwordMaskedByDefault = "passwordMaskedByDefault"
 		static let autoRegenerateEnabled = "autoRegenerateEnabled"
 		static let autoRegenerateInterval = "autoRegenerateInterval"
+
+		// Appearance
+		static let appearanceMode = "appearanceMode"
+		static let accentTheme = "accentTheme"
+
+		// Navigation
+		static let selectedMainTab = "selectedMainTab"
+
+		// Authenticator
+		static let totpSegment = "totpSegment"
 	}
 }
