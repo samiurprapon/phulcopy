@@ -33,7 +33,12 @@ nonisolated struct ClipboardHistoryStore: Sendable {
 		case blocked
 	}
 
+	private static let writeChunkSize = 256 * 1024
+	private static let staleTemporaryAge: TimeInterval = 3600
+
 	let directory: URL
+	/// Unsafe only because `UserDefaults` is not marked `Sendable`; it is
+	/// documented as thread-safe.
 	nonisolated(unsafe) let legacyDefaults: UserDefaults
 
 	init(directory: URL, legacyDefaults: UserDefaults = .standard) {
@@ -114,11 +119,60 @@ nonisolated struct ClipboardHistoryStore: Sendable {
 				withIntermediateDirectories: true,
 				attributes: [.posixPermissions: 0o700]
 			)
-			try JSONEncoder().encode(items).write(to: url, options: .atomic)
-			try? manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+			removeStaleTemporaryFiles()
+			// Unique name: a second running instance must not share this file.
+			let temporary = directory.appendingPathComponent("\(list.rawValue)-\(UUID().uuidString).tmp")
+			do {
+				try write(items, to: temporary)
+				// Atomic replace, so a crash leaves either the old or the new file.
+				guard rename(temporary.path, url.path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+			} catch {
+				try? manager.removeItem(at: temporary)
+				throw error
+			}
 			return true
 		} catch {
 			return false
+		}
+	}
+
+	/// Encodes item by item: one buffer for the whole history would stay on the
+	/// heap after the save, several times the size of the history itself.
+	private func write(_ items: [ClipboardItem], to url: URL) throws {
+		guard FileManager.default.createFile(
+			atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]
+		) else { throw CocoaError(.fileWriteUnknown) }
+		let handle = try FileHandle(forWritingTo: url)
+		defer { try? handle.close() }
+
+		let encoder = JSONEncoder()
+		var buffer = Data("[".utf8)
+		for (index, item) in items.enumerated() {
+			try autoreleasepool {
+				if index > 0 { buffer.append(UInt8(ascii: ",")) }
+				buffer.append(try encoder.encode(item))
+				if buffer.count >= Self.writeChunkSize {
+					try handle.write(contentsOf: buffer)
+					buffer = Data()
+				}
+			}
+		}
+		buffer.append(UInt8(ascii: "]"))
+		try handle.write(contentsOf: buffer)
+		try handle.synchronize()
+	}
+
+	/// Leftovers from a crash mid-save hold clippings. The age limit spares a
+	/// save another instance has in progress.
+	private func removeStaleTemporaryFiles() {
+		let manager = FileManager.default
+		let files = (try? manager.contentsOfDirectory(
+			at: directory, includingPropertiesForKeys: [.contentModificationDateKey]
+		)) ?? []
+		for file in files where file.pathExtension == "tmp" {
+			guard let modified = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+			      modified.timeIntervalSinceNow < -Self.staleTemporaryAge else { continue }
+			try? manager.removeItem(at: file)
 		}
 	}
 }

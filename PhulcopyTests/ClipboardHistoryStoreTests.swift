@@ -63,6 +63,39 @@ final class ClipboardHistoryStoreTests: XCTestCase {
 		XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
 	}
 
+	func testLargeSaveRoundTripsAcrossChunks() {
+		let contents = (0..<8).map { "\($0) \"quoted\" é, ] [" + String(repeating: "x", count: 100_000) }
+		XCTAssertTrue(store.save(contents.map(item), as: .clipboard))
+		XCTAssertEqual(loadedContents(.clipboard), contents)
+	}
+
+	func testEmptyListReplacesPreviousSave() {
+		store.save([item("old")], as: .clipboard)
+		XCTAssertTrue(store.save([], as: .clipboard))
+		XCTAssertEqual(loadedContents(.clipboard), [])
+	}
+
+	func testFailedSaveKeepsPreviousFileAndLeavesNoTemporary() throws {
+		store.save([item("old")], as: .clipboard)
+		// JSON has no infinity, so encoding this date fails partway through.
+		let broken = ClipboardItem(content: "bad", timestamp: Date(timeIntervalSinceReferenceDate: .infinity))
+		XCTAssertFalse(store.save([item("new"), broken], as: .clipboard))
+		XCTAssertEqual(loadedContents(.clipboard), ["old"])
+		XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory.path), ["clipboard.json"])
+	}
+
+	func testSaveRemovesOnlyStaleTemporaryFiles() throws {
+		try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+		let stale = directory.appendingPathComponent("clipboard-stale.tmp")
+		let fresh = directory.appendingPathComponent("clipboard-fresh.tmp")
+		try Data().write(to: stale)
+		try Data().write(to: fresh)
+		try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -7200)], ofItemAtPath: stale.path)
+		XCTAssertTrue(store.save([item("a")], as: .clipboard))
+		XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
+		XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path))
+	}
+
 	func testMigrationMovesLegacyDataToFile() throws {
 		try setLegacy([item("old")], for: .clipboard)
 		XCTAssertEqual(loadedContents(.clipboard), ["old"])
