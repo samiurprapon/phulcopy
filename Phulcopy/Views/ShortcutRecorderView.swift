@@ -204,7 +204,7 @@ struct ShortcutRecorderField: View {
 				Text(isRecording ? "Recording…" : label)
 					.font(.callout.weight(.medium))
 					.monospaced()
-					.foregroundColor(isRecording ? Theme.danger : .primary)
+					.foregroundStyle(isRecording ? Theme.danger : .primary)
 					.allowsHitTesting(false)
 			)
 			.overlay(

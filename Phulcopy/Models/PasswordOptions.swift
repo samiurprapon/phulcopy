@@ -8,7 +8,7 @@
 
 import SwiftUI
 
-struct PasswordOptions {
+nonisolated struct PasswordOptions {
 	var length: Int
 	var useLowercase: Bool
 	var useUppercase: Bool
@@ -39,7 +39,7 @@ struct PasswordOptions {
 	}
 }
 
-enum PasswordStrength {
+nonisolated enum PasswordStrength {
 	case weak, fair, strong
 
 	var label: String {

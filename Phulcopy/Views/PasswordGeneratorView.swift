@@ -109,7 +109,7 @@ struct PasswordGeneratorView: View {
 					.minimumScaleFactor(0.5)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.textSelection(.enabled)
-					.foregroundColor(.primary)
+					.foregroundStyle(Color.primary)
 
 				Button {
 					isMasked.toggle()
@@ -143,7 +143,7 @@ struct PasswordGeneratorView: View {
 				Spacer()
 				Text("\(length)")
 					.monospacedDigit()
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 			Slider(
 				value: Binding(
@@ -180,7 +180,7 @@ struct PasswordGeneratorView: View {
 		if poolIsEmpty {
 			Text("Select at least one character set")
 				.appFont(.caption)
-				.foregroundColor(Theme.warning)
+				.foregroundStyle(Theme.warning)
 		}
 	}
 
@@ -202,7 +202,7 @@ struct PasswordGeneratorView: View {
 						Image(systemName: "arrow.clockwise")
 					}
 					.appFont(.headline)
-					.foregroundColor(.white)
+					.foregroundStyle(.white)
 					.frame(maxWidth: .infinity)
 				}
 			}
@@ -227,11 +227,11 @@ struct PasswordGeneratorView: View {
 			Text("\(Int(bits.rounded())) bits")
 				.appFont(.caption)
 				.monospacedDigit()
-				.foregroundColor(.secondary)
+				.foregroundStyle(Color.secondary)
 			Text(strength.label)
 				.appFont(.caption)
 				.fontWeight(.semibold)
-				.foregroundColor(strength.color)
+				.foregroundStyle(strength.color)
 		}
 	}
 

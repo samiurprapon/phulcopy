@@ -65,7 +65,7 @@ private enum SettingsSection: CaseIterable {
 
 struct SettingsView: View {
 	@Binding var showingSettings: Bool
-	@EnvironmentObject var updateService: UpdateService
+	@Environment(UpdateService.self) private var updateService
 	@Environment(ClipboardManager.self) private var clipboardManager
 	@Environment(\.themeAccent) private var accent
 	@AppStorage(AppConstants.UserDefaultsKeys.appearanceMode) private var appearanceMode: AppearanceMode = .system
@@ -310,7 +310,7 @@ struct SettingsView: View {
 				if globalShortcutEnabled && shortcutConflict {
 					Label("Unavailable or reserved by macOS. Pick a different shortcut.", systemImage: "exclamationmark.triangle.fill")
 						.font(.footnote)
-						.foregroundColor(Theme.warning)
+						.foregroundStyle(Theme.warning)
 						.padding(.horizontal, 12)
 				}
 			}
@@ -397,7 +397,7 @@ struct SettingsView: View {
 				} else if let launchAtLoginError {
 					Label(launchAtLoginError, systemImage: "exclamationmark.triangle.fill")
 						.font(.footnote)
-						.foregroundColor(Theme.warning)
+						.foregroundStyle(Theme.warning)
 						.padding(.horizontal, 12)
 				}
 			}
@@ -471,10 +471,10 @@ struct SettingsView: View {
 				VStack(alignment: .leading, spacing: 2) {
 					Text("Usage")
 						.font(.body)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 					Text("Space used by clipboard history, favorites and images")
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 
 				Spacer()
@@ -483,12 +483,12 @@ struct SettingsView: View {
 					Text(usedPercentText)
 						.font(.body.weight(.semibold))
 						.monospacedDigit()
-						.foregroundColor(usageTint)
+						.foregroundStyle(usageTint)
 						.contentTransition(.numericText())
 					Text("\(ByteCountFormatter.string(fromByteCount: breakdown.usedBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: storageCapBytes, countStyle: .file))")
 						.font(.caption)
 						.monospacedDigit()
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 				.animation(.easeInOut(duration: 0.25), value: breakdown)
 			}
@@ -501,10 +501,10 @@ struct SettingsView: View {
 				VStack(alignment: .leading, spacing: 2) {
 					Text("Storage Limit")
 						.font(.body)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 					Text("Maximum space used by clipboard history, favorites and images")
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 
 				Spacer()
@@ -582,7 +582,7 @@ struct SettingsView: View {
 				VStack(alignment: .leading, spacing: 12) {
 					Text("Current Version: \(AppConstants.appVersion)")
 						.font(.subheadline)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 
 					Button(action: checkForUpdates) {
 						HStack {
@@ -603,14 +603,14 @@ struct SettingsView: View {
 					if !updateService.updateStatusMessage.isEmpty {
 						Text(updateService.updateStatusMessage)
 							.font(.caption)
-							.foregroundColor(updateService.updateAvailable ? .green : .secondary)
+							.foregroundStyle(updateService.updateAvailable ? Color.green : Color.secondary)
 					}
 
 					if updateService.isDownloadingUpdate {
 						VStack(spacing: 8) {
 							Text("Downloading: \(Int(updateService.downloadProgress * 100))%")
 								.font(.caption)
-								.foregroundColor(.secondary)
+								.foregroundStyle(Color.secondary)
 
 							ProgressView(value: updateService.downloadProgress)
 								.progressViewStyle(.linear)
@@ -654,21 +654,21 @@ struct SettingsView: View {
 					Text(AppConstants.appName)
 						.font(.largeTitle)
 						.fontWeight(.bold)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 
 					Text(AppConstants.appTagline)
 						.font(.body)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 						.fixedSize(horizontal: false, vertical: true)
 
                     Text("Version \(AppConstants.appVersion)")
                         .font(.subheadline)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(Color.primary)
                         .padding(.top, 4)
 
 					Text("© \(String(Calendar.current.component(.year, from: Date()))) \(AppConstants.authorName)")
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 						.padding(.top, 1)
 				}
 			}
@@ -707,7 +707,7 @@ struct SettingsView: View {
 					.font(.body)
 				Text("\(accentTheme.title) — used for highlights, buttons and selection")
 					.font(.footnote)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 
 			HStack(spacing: 12) {
@@ -723,7 +723,7 @@ struct SettingsView: View {
 							if accentTheme == theme {
 								Image(systemName: "checkmark")
 									.font(.system(size: 10, weight: .bold))
-									.foregroundColor(.white)
+									.foregroundStyle(.white)
 							}
 						}
 						.padding(3)
@@ -753,10 +753,10 @@ struct SettingsView: View {
 				VStack(alignment: .leading, spacing: 2) {
 					Text("Enable Global Shortcut")
 						.font(.body)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 					Text("Open the Phulcopy window anywhere with \(shortcutLabel)")
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 				.frame(maxWidth: .infinity, alignment: .leading)
 
@@ -811,7 +811,7 @@ struct SettingsView: View {
 		VStack(alignment: .leading, spacing: 8) {
 			Text(title)
 				.font(.subheadline.weight(.semibold))
-				.foregroundColor(.secondary)
+				.foregroundStyle(Color.secondary)
 			VStack(spacing: 8) {
 				content()
 			}
@@ -824,10 +824,10 @@ struct SettingsView: View {
 			VStack(alignment: .leading, spacing: 2) {
 				Text(title)
 					.font(.body)
-					.foregroundColor(.primary)
+					.foregroundStyle(Color.primary)
 				Text(subtitle)
 					.font(.footnote)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 
@@ -843,16 +843,16 @@ struct SettingsView: View {
 		Button(action: { openURL(url) }) {
 			HStack(spacing: 12) {
 				Image(systemName: icon)
-					.foregroundColor(accent)
+					.foregroundStyle(accent)
 					.frame(width: 20, height: 20)
 
 				VStack(alignment: .leading, spacing: 2) {
 					Text(title)
 						.font(.body)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 					Text(subtitle)
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 
 				Spacer()
@@ -962,7 +962,7 @@ private struct StorageBreakdownBar: View {
 				let excess = ByteCountFormatter.string(fromByteCount: breakdown.usedBytes - capBytes, countStyle: .file)
 				Label("Favorites keep usage \(excess) past the limit. Un-favorite items to free space.", systemImage: "exclamationmark.triangle.fill")
 					.font(.caption)
-					.foregroundColor(Theme.warning)
+					.foregroundStyle(Theme.warning)
 					.transition(.opacity.combined(with: .move(edge: .top)))
 			}
 		}
@@ -981,9 +981,9 @@ private struct StorageBreakdownBar: View {
 				.frame(width: 8, height: 8)
 			VStack(alignment: .leading, spacing: 1) {
 				Text(label)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 				Text("\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) · \(count)")
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 		}
 		.font(.caption2)

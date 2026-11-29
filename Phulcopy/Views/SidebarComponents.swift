@@ -50,7 +50,7 @@ struct SidebarButton: View {
 		Button(action: action) {
 			Image(systemName: systemImage)
 				.appFont(.title3).fontWeight(isSelected ? .semibold : .regular)
-				.foregroundColor(isSelected ? accent : (isHovered ? .primary : .secondary))
+				.foregroundStyle(isSelected ? accent : (isHovered ? .primary : .secondary))
 				.frame(width: 36, height: 36)
 				.background(
 					RoundedRectangle(cornerRadius: Theme.Radius.large)
@@ -97,7 +97,7 @@ struct PaneHeader<Actions: View>: View {
 				if let subtitle {
 					Text(subtitle)
 						.appFont(.caption)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 			}
 			Spacer()

@@ -75,17 +75,10 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 	}
 }
 
-private struct ThemeAccentKey: EnvironmentKey {
-	static let defaultValue: Color = AccentTheme.leaf.color
-}
-
 extension EnvironmentValues {
 	/// Current accent as a concrete `Color` — use where a `Color` value is
 	/// needed (opacity mixes, ternaries); controls pick it up via `.tint`.
-	var themeAccent: Color {
-		get { self[ThemeAccentKey.self] }
-		set { self[ThemeAccentKey.self] = newValue }
-	}
+	@Entry var themeAccent: Color = AccentTheme.leaf.color
 }
 
 // MARK: - Tokens

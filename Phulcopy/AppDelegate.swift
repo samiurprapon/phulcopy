@@ -11,12 +11,10 @@ import SwiftUI
 
 private extension NSImage {
     func imageWithVerticalOffset(_ offset: CGFloat) -> NSImage {
-        let newImage = NSImage(size: self.size)
-        newImage.lockFocus()
-        let drawRect = NSRect(x: 0, y: offset, width: self.size.width, height: self.size.height)
-        self.draw(in: drawRect)
-        newImage.unlockFocus()
-        return newImage
+        NSImage(size: size, flipped: false) { rect in
+            self.draw(in: rect.offsetBy(dx: 0, dy: offset))
+            return true
+        }
     }
 }
 
@@ -29,7 +27,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var hostingController: NSViewController?
     private var baseIcon: NSImage?
     private var lastPrivateMode: Bool = false
-    private var defaultsObserver: NSObjectProtocol?
+    private var defaultsObserver: (any NSObjectProtocol)?
     private var globalShortcutManager: GlobalShortcutManager?
     private var lastShortcutEnabled = false
     private var lastShortcutKeyCode = 0
@@ -112,7 +110,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     /// Settings changes apply live: register/unregister without a restart.
-    @objc private func handleShortcutDefaultsChange(_ defaults: UserDefaults) {
+    private func handleShortcutDefaultsChange(_ defaults: UserDefaults) {
         let enabled = defaults.bool(forKey: AppConstants.UserDefaultsKeys.globalShortcutEnabled)
         let keyCode = defaults.integer(forKey: AppConstants.UserDefaultsKeys.globalShortcutKeyCode)
         let modifiers = defaults.integer(forKey: AppConstants.UserDefaultsKeys.globalShortcutModifiers)
@@ -185,46 +183,48 @@ private func setupMenuBar() {
     }
 
     private func applyPrivateModeSlash(to image: NSImage) -> NSImage {
-        let size = image.size
-        let slashed = NSImage(size: size)
-        slashed.lockFocus()
-        image.draw(in: NSRect(origin: .zero, size: size))
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: 1, y: 1))
-        path.line(to: NSPoint(x: size.width - 1, y: size.height - 1))
-        path.lineWidth = 2.5
-        path.lineCapStyle = .round
-        NSColor(srgbRed: 0.698, green: 0.227, blue: 0.227, alpha: 1.0).setStroke()
-        path.stroke()
-        slashed.unlockFocus()
-        return slashed
+        NSImage(size: image.size, flipped: false) { rect in
+            image.draw(in: rect)
+            let path = NSBezierPath()
+            path.move(to: NSPoint(x: 1, y: 1))
+            path.line(to: NSPoint(x: rect.width - 1, y: rect.height - 1))
+            path.lineWidth = 2.5
+            path.lineCapStyle = .round
+            NSColor(srgbRed: 0.698, green: 0.227, blue: 0.227, alpha: 1.0).setStroke()
+            path.stroke()
+            return true
+        }
     }
 
     /// Single UserDefaults.didChange observer with three diff guards: the
     /// Private Mode icon + fanout, live hot-key re-registration, and
     /// live popover/window resizing.
     private func observeDefaults() {
-        let defaults = UserDefaults.standard
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            guard let self else { return }
-            self.applyAppearance()
-            let isPrivate = defaults.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
-            if isPrivate != self.lastPrivateMode {
-                self.updateStatusBarIcon()
-                NotificationCenter.default.post(
-                    name: AppConstants.Notifications.privateModeChanged,
-                    object: nil,
-                    userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
-                )
-            }
-
-            self.handleShortcutDefaultsChange(defaults)
-            self.handleWindowSizeChange()
+            // `queue: .main` guarantees the main thread.
+            MainActor.assumeIsolated { self?.handleDefaultsChange() }
         }
+    }
+
+    private func handleDefaultsChange() {
+        let defaults = UserDefaults.standard
+        applyAppearance()
+        let isPrivate = defaults.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
+        if isPrivate != lastPrivateMode {
+            updateStatusBarIcon()
+            NotificationCenter.default.post(
+                name: AppConstants.Notifications.privateModeChanged,
+                object: nil,
+                userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
+            )
+        }
+
+        handleShortcutDefaultsChange(defaults)
+        handleWindowSizeChange()
     }
 
     /// Reads the saved window width/height from UserDefaults and clamps each
@@ -339,9 +339,9 @@ private func setupMenuBar() {
         popover?.performClose(nil)
         closeShortcutWindow()
 
-        let accessibilityOptions = [
-            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
-        ] as CFDictionary
+        // Value of `kAXTrustedCheckOptionPrompt`, which is imported as a mutable
+        // global and so is unusable in Swift 6.
+        let accessibilityOptions = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         let canPostKeyboardEvents = AXIsProcessTrustedWithOptions(accessibilityOptions)
         guard canPostKeyboardEvents else { return }
 
@@ -403,7 +403,7 @@ private func setupMenuBar() {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.closeShortcutWindow()
+            MainActor.assumeIsolated { self?.closeShortcutWindow() }
         }
     }
 
@@ -472,7 +472,7 @@ private func setupMenuBar() {
             rootView: MainView()
                 .environment(clipboardManager)
                 .environment(totpStore)
-                .environmentObject(updateService)
+                .environment(updateService)
                 .themedRoot()
         )
         let size = clampedWindowSize()
@@ -526,7 +526,7 @@ private func setupMenuBar() {
             rootView: MainView()
                 .environment(clipboardManager)
                 .environment(totpStore)
-                .environmentObject(updateService)
+                .environment(updateService)
                 .environment(\.hostWindow, .shortcut)
                 .themedRoot()
         )

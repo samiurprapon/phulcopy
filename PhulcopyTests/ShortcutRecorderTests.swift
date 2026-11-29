@@ -26,7 +26,9 @@ final class ShortcutRecorderTests: XCTestCase {
 
 	/// Collects the recording notifications AppDelegate relies on.
 	private func recordingStates(during work: () -> Void) -> [Bool] {
-		var states: [Bool] = []
+		// Unsafe is fine: with `queue: nil` the observer runs synchronously on
+		// the posting thread, which is the main thread here.
+		nonisolated(unsafe) var states: [Bool] = []
 		let token = NotificationCenter.default.addObserver(
 			forName: AppConstants.Notifications.shortcutRecordingChanged, object: nil, queue: nil
 		) { note in

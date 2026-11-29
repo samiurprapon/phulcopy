@@ -17,7 +17,7 @@ final class ClipboardManager {
 
 	@ObservationIgnored private var lastPasteboardChangeCount: Int = 0
 	@ObservationIgnored private var timer: Timer?
-	@ObservationIgnored private var privateModeObserver: NSObjectProtocol?
+	@ObservationIgnored private var privateModeObserver: (any NSObjectProtocol)?
 
 	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
@@ -93,7 +93,8 @@ final class ClipboardManager {
 	private func startMonitoring() {
 		guard timer == nil else { return }
 		timer = Timer.scheduledTimer(withTimeInterval: AppConstants.Clipboard.pollingInterval, repeats: true) { [weak self] _ in
-			self?.checkClipboard()
+			// Scheduled on the main run loop, so it fires on the main thread.
+			MainActor.assumeIsolated { self?.checkClipboard() }
 		}
 	}
 
@@ -112,14 +113,17 @@ final class ClipboardManager {
 			object: nil,
 			queue: .main
 		) { [weak self] note in
-			guard let self,
-			      let enabled = note.userInfo?[AppConstants.Notifications.privateModeUserInfoKey] as? Bool else { return }
-			if enabled {
-				self.pauseMonitoring()
-			} else {
-				self.lastPasteboardChangeCount = NSPasteboard.general.changeCount
-				self.startMonitoring()
-			}
+			guard let enabled = note.userInfo?[AppConstants.Notifications.privateModeUserInfoKey] as? Bool else { return }
+			MainActor.assumeIsolated { self?.handlePrivateModeChange(enabled: enabled) }
+		}
+	}
+
+	private func handlePrivateModeChange(enabled: Bool) {
+		if enabled {
+			pauseMonitoring()
+		} else {
+			lastPasteboardChangeCount = NSPasteboard.general.changeCount
+			startMonitoring()
 		}
 	}
 
@@ -152,7 +156,7 @@ final class ClipboardManager {
 
 	/// True for copies marked (nspasteboard.org convention) as secret or
 	/// short-lived, e.g. by password managers — these must never be stored.
-	static func isSensitive(types: [NSPasteboard.PasteboardType]) -> Bool {
+	nonisolated static func isSensitive(types: [NSPasteboard.PasteboardType]) -> Bool {
 		types.contains(.concealed) || types.contains(.transient)
 	}
 
@@ -383,13 +387,13 @@ final class ClipboardManager {
 	}
 
 	/// Keeps ImageIO from caching the full-size decode behind a thumbnail.
-	private static var thumbnailSourceOptions: CFDictionary {
+	private nonisolated static var thumbnailSourceOptions: CFDictionary {
 		[kCGImageSourceShouldCache: false] as CFDictionary
 	}
 
 	/// ImageIO thumbnail path: decodes downsampled (no full-pixel decode, EXIF
 	/// orientation respected). Shared by row thumbnails and file-stack layers.
-	private static func downsampledThumbnail(
+	private nonisolated static func downsampledThumbnail(
 		from source: CGImageSource?,
 		maxPixelSize: Int
 	) -> NSImage? {
@@ -614,7 +618,7 @@ final class ClipboardManager {
 	/// Snapshots the current state into a save that can run on any thread. The
 	/// sweep is skipped unless both lists were written, since the old file
 	/// would still reference the images.
-	private func makePersistWork() -> (() -> Void)? {
+	private func makePersistWork() -> (@Sendable () -> Void)? {
 		guard let store else { return nil }
 		persistActiveItemId()
 		let items = clipboardItems
@@ -891,26 +895,26 @@ final class ClipboardManager {
 	}
 }
 
-extension NSPasteboard.PasteboardType {
+nonisolated extension NSPasteboard.PasteboardType {
 	static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
 	static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 }
 
-private extension NSPasteboard.PasteboardType {
+private nonisolated extension NSPasteboard.PasteboardType {
 	/// Legacy Finder file-list flavor still written by some apps.
 	static let legacyFilenames = NSPasteboard.PasteboardType("NSFilenamesPboardType")
 }
 
 /// Supplies the counterpart image flavor (PNG <-> TIFF) only when a paste
 /// consumer actually reads it, keeping conversion cost off the click path.
-private final class LazyImageFlavorProvider: NSObject, NSPasteboardItemDataProvider {
+private nonisolated final class LazyImageFlavorProvider: NSObject, NSPasteboardItemDataProvider {
 	private let source: Data
 
 	init(source: Data) {
 		self.source = source
 	}
 
-	nonisolated func pasteboard(
+	func pasteboard(
 		_ pasteboard: NSPasteboard?,
 		item: NSPasteboardItem,
 		provideDataForType type: NSPasteboard.PasteboardType

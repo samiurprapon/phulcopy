@@ -43,7 +43,7 @@ struct ClipboardItemRow: View {
                 Text("\(index + 1)")
                     .appFont(.caption)
                     .fontWeight(.medium)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .frame(width: 20, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -68,7 +68,7 @@ struct ClipboardItemRow: View {
                             Text(item.displayContent)
                                 .appFont(.body)
                                 .lineLimit(2)
-                                .foregroundColor(.primary)
+                                .foregroundStyle(Color.primary)
                         }
                     } else if let filePaths = item.filePaths {
                         HStack(spacing: 8) {
@@ -78,12 +78,12 @@ struct ClipboardItemRow: View {
                                 Text((filePaths[0] as NSString).lastPathComponent)
                                     .appFont(.body)
                                     .lineLimit(1)
-                                    .foregroundColor(.primary)
+                                    .foregroundStyle(Color.primary)
 
                                 if filePaths.count > 1 {
                                     Text("\(filePaths.count) files")
                                         .appFont(.meta)
-                                        .foregroundColor(.secondary)
+                                        .foregroundStyle(Color.secondary)
                                 }
                             }
                         }
@@ -96,12 +96,12 @@ struct ClipboardItemRow: View {
                         )
                         .appFont(.body)
                         .lineLimit(showFullContent ? nil : 3)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(Color.primary)
                     }
 
                     Text(item.timeAgo)
                         .appFont(.meta)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(Color.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -111,7 +111,7 @@ struct ClipboardItemRow: View {
                             systemName: item.isFavorite ? "star.fill" : "star"
                         )
                         .appFont(.iconButton)
-                        .foregroundColor(item.isFavorite ? Theme.favorite : .secondary)
+                        .foregroundStyle(item.isFavorite ? Theme.favorite : .secondary)
                     }
                     .buttonStyle(.borderless)
                     .opacity(isHovered || item.isFavorite ? 1.0 : 0.3)
@@ -120,7 +120,7 @@ struct ClipboardItemRow: View {
                     Button(action: { clipboardManager.deleteItem(item) }) {
                         Image(systemName: "trash")
                             .appFont(.iconButton)
-                            .foregroundColor(Theme.danger)
+                            .foregroundStyle(Theme.danger)
                     }
                     .buttonStyle(.borderless)
                     .opacity(isHovered ? 1.0 : 0.3)

@@ -9,7 +9,7 @@ import Foundation
 
 /// File-backed because UserDefaults keeps every value in memory for the whole
 /// process lifetime, on top of the decoded items.
-struct ClipboardHistoryStore {
+nonisolated struct ClipboardHistoryStore: Sendable {
 	enum List: String, CaseIterable {
 		case clipboard
 		case favorites
@@ -34,7 +34,7 @@ struct ClipboardHistoryStore {
 	}
 
 	let directory: URL
-	let legacyDefaults: UserDefaults
+	nonisolated(unsafe) let legacyDefaults: UserDefaults
 
 	init(directory: URL, legacyDefaults: UserDefaults = .standard) {
 		self.directory = directory

@@ -63,7 +63,7 @@ enum MainTab: String, CaseIterable {
 struct MainView: View {
     @Environment(ClipboardManager.self) private var clipboardManager
     @Environment(TOTPStore.self) private var totpStore
-    @EnvironmentObject private var updateService: UpdateService
+    @Environment(UpdateService.self) private var updateService
     @Environment(\.themeAccent) private var accent
     @Environment(\.hostWindow) private var hostWindow
     @AppStorage(AppConstants.UserDefaultsKeys.selectedMainTab) private var selectedTab: MainTab = .clipboard
@@ -314,7 +314,7 @@ struct MainView: View {
                             .appFont(.meta).fontWeight(.semibold)
                     }
                 }
-                .foregroundColor(privateMode ? Theme.warning : .secondary)
+                .foregroundStyle(privateMode ? Theme.warning : .secondary)
                 .padding(.horizontal, privateMode ? 8 : 0)
                 .padding(.vertical, privateMode ? 3 : 0)
                 .background(Capsule().fill(privateMode ? Theme.warning.opacity(0.15) : .clear))
@@ -451,7 +451,7 @@ struct MainView: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .appFont(.body)
-                .foregroundColor(.secondary)
+                .foregroundStyle(Color.secondary)
             TextField(selectedTab.searchPrompt, text: activeSearchBinding)
                 .textFieldStyle(.plain)
                 .appFont(.body)
@@ -464,7 +464,7 @@ struct MainView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .appFont(.body)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(Color.secondary)
                         .frame(minWidth: 22, minHeight: 22)
                 }
                 .buttonStyle(.borderless)
@@ -494,14 +494,14 @@ struct MainView: View {
         VStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
                 .appFont(.largeTitle)
-                .foregroundColor(.secondary)
+                .foregroundStyle(Color.secondary)
             Text("No matches for \"\(term)\"")
                 .appFont(.headline)
-                .foregroundColor(.secondary)
+                .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
             Text("Try a different search term")
                 .appFont(.subheadline)
-                .foregroundColor(.primary)
+                .foregroundStyle(Color.primary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(40)
@@ -550,13 +550,13 @@ struct MainView: View {
                         VStack(spacing: 12) {
                             Image(systemName: emptyIcon)
                                 .appFont(.largeTitle)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(Color.secondary)
                             Text(emptyTitle)
                                 .appFont(.headline)
-                                .foregroundColor(.secondary)
+                                .foregroundStyle(Color.secondary)
                             Text(emptyHint)
                                 .appFont(.subheadline)
-                                .foregroundColor(.primary)
+                                .foregroundStyle(Color.primary)
                                 .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)

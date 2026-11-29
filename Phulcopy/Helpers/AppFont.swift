@@ -10,7 +10,7 @@ import SwiftUI
 
 /// Text roles with macOS-tuned base sizes (1.0 scale matches the previous
 /// fixed look). `.headline` is the only one with intrinsic weight (semibold).
-enum AppFontRole {
+nonisolated enum AppFontRole {
 	case largeTitle, title2, title3, headline, body, subheadline
 	case footnote, caption, caption2, meta, readout, iconButton, iconOverlay
 
@@ -40,7 +40,7 @@ enum AppFontRole {
 	}
 }
 
-enum AppFont {
+nonisolated enum AppFont {
 	/// Alphabetized font families for the Settings picker.
 	static func availableFamilies() -> [String] {
 		NSFontManager.shared.availableFontFamilies.sorted()

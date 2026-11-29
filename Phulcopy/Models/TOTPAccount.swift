@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct TOTPAccount: Codable, Identifiable, Equatable, Sendable {
+nonisolated struct TOTPAccount: Codable, Identifiable, Equatable, Sendable {
 	enum Algorithm: String, Codable, CaseIterable, Sendable {
 		case sha1 = "SHA1"
 		case sha256 = "SHA256"
@@ -57,13 +57,13 @@ struct TOTPAccount: Codable, Identifiable, Equatable, Sendable {
 
 // MARK: - Backup Codes
 
-struct BackupCode: Codable, Identifiable, Equatable, Sendable {
+nonisolated struct BackupCode: Codable, Identifiable, Equatable, Sendable {
 	var id = UUID()
 	var code: String
 	var isUsed = false
 }
 
-extension TOTPAccount {
+nonisolated extension TOTPAccount {
 	/* Accepts codes the way sites display them: one per line or comma/semicolon
 	   separated, optionally numbered ("1. abcd-efgh", "2) ..."). Spaces inside a
 	   code are kept since some providers group digits. Duplicates are dropped. */
@@ -96,7 +96,7 @@ extension TOTPAccount {
 
 // MARK: - Localhost Detection
 
-extension TOTPAccount {
+nonisolated extension TOTPAccount {
 	/// Heuristic for local/dev services: a token in `text` that is `localhost`,
 	/// a `*.localhost` / `*.local` name, a loopback address or `0.0.0.0`
 	/// (an optional `:port` is ignored). Matches `admin@localhost` too.
@@ -116,13 +116,13 @@ extension TOTPAccount {
 
 // MARK: - Decoding
 
-extension TOTPAccount {
+nonisolated extension TOTPAccount {
 	private enum CodingKeys: String, CodingKey {
 		case id, issuer, accountName, secret, algorithm, digits, period, createdAt, isLocalhost, backupCodes
 	}
 
 	/// Tolerates items saved before `isLocalhost` / `backupCodes` existed.
-	init(from decoder: Decoder) throws {
+	init(from decoder: any Decoder) throws {
 		let container = try decoder.container(keyedBy: CodingKeys.self)
 		id = try container.decode(UUID.self, forKey: .id)
 		issuer = try container.decode(String.self, forKey: .issuer)
@@ -139,7 +139,7 @@ extension TOTPAccount {
 
 // MARK: - Text Input Parsing
 
-enum TOTPParseError: LocalizedError, Equatable {
+nonisolated enum TOTPParseError: LocalizedError, Equatable {
 	case empty
 	case invalidSecret
 	case unsupportedURI(String)
@@ -165,7 +165,7 @@ enum TOTPParseError: LocalizedError, Equatable {
 	}
 }
 
-extension TOTPAccount {
+nonisolated extension TOTPAccount {
 	/// Builds an account from pasted text: either an `otpauth://totp/...` URI
 	/// or a bare Base32 setup key (spaces, dashes and `=` padding tolerated).
 	/// Labels from a URI take precedence only where the caller passes none.

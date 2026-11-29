@@ -7,7 +7,7 @@
 
 import AppKit
 
-enum AppConstants {
+nonisolated enum AppConstants {
 	// MARK: - App Information
 
 	static let appName = "Phulcopy"

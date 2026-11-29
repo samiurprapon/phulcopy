@@ -7,7 +7,7 @@
 
 import Foundation
 
-struct GitHubRelease: Codable, Equatable {
+nonisolated struct GitHubRelease: Codable, Equatable {
     let tagName: String
     let htmlUrl: String
     let assets: [GitHubAsset]
@@ -62,7 +62,7 @@ struct GitHubRelease: Codable, Equatable {
     }
 }
 
-struct GitHubAsset: Codable, Equatable {
+nonisolated struct GitHubAsset: Codable, Equatable {
     let name: String
     let browserDownloadUrl: URL
 
@@ -73,11 +73,11 @@ struct GitHubAsset: Codable, Equatable {
 }
 
 /// Custom error type for update operations
-enum UpdateError: LocalizedError {
+nonisolated enum UpdateError: LocalizedError {
     case invalidResponse
     case noReleaseFound
     case noDMGAsset
-    case downloadFailed(Error)
+    case downloadFailed(any Error)
 
     var errorDescription: String? {
         switch self {

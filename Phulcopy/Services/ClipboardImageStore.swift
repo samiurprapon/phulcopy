@@ -10,7 +10,8 @@
 
 import Foundation
 
-enum ClipboardImageStore {
+/// Called from the main thread and from background queues.
+nonisolated enum ClipboardImageStore {
 	/// Base directory for stored image payloads. Created on demand.
 	static func directory() -> URL? {
 		directoryURL(create: true)

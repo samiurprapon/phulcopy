@@ -9,7 +9,7 @@ import AppKit
 import SwiftUI
 
 /// Which accounts the Authenticator tab lists; persisted so the tab reopens where it was.
-enum TOTPSegment: String, CaseIterable {
+nonisolated enum TOTPSegment: String, CaseIterable {
 	case localhost
 	case others
 
@@ -97,15 +97,15 @@ struct TOTPView: View {
 		VStack(spacing: 12) {
 			Image(systemName: segment == .localhost ? "desktopcomputer" : "lock.shield")
 				.appFont(.largeTitle)
-				.foregroundColor(.secondary)
+				.foregroundStyle(Color.secondary)
 			Text(segment == .localhost ? "No localhost accounts" : "No accounts yet")
 				.appFont(.headline)
-				.foregroundColor(.secondary)
+				.foregroundStyle(Color.secondary)
 			Text(segment == .localhost
 				? "Accounts for local or dev services (localhost, 127.0.0.1, *.local) show here"
 				: "Add a setup key or otpauth:// link to generate one-time codes")
 				.appFont(.subheadline)
-				.foregroundColor(.primary)
+				.foregroundStyle(Color.primary)
 				.multilineTextAlignment(.center)
 			Button("Add Account") { showingAddForm = true }
 				.buttonStyle(.borderedProminent)
@@ -118,10 +118,10 @@ struct TOTPView: View {
 		VStack(spacing: 12) {
 			Image(systemName: "magnifyingglass")
 				.appFont(.largeTitle)
-				.foregroundColor(.secondary)
+				.foregroundStyle(Color.secondary)
 			Text("No matches for \"\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))\"")
 				.appFont(.headline)
-				.foregroundColor(.secondary)
+				.foregroundStyle(Color.secondary)
 				.multilineTextAlignment(.center)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -131,7 +131,7 @@ struct TOTPView: View {
 	private func errorBanner(_ message: String) -> some View {
 		Label(message, systemImage: "exclamationmark.triangle.fill")
 			.appFont(.caption)
-			.foregroundColor(Theme.warning)
+			.foregroundStyle(Theme.warning)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.padding(8)
 			.background(RoundedRectangle(cornerRadius: Theme.Radius.medium).fill(Theme.warning.opacity(0.12)))
@@ -190,12 +190,12 @@ private struct TOTPAccountRow: View {
 				if !account.subtitle.isEmpty {
 					Text(account.subtitle)
 						.appFont(.caption)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 						.lineLimit(1)
 				}
 				Text(code.map(TOTPGenerator.formatted) ?? "Invalid key")
 					.appFont(.readout, design: .monospaced).fontWeight(.medium)
-					.foregroundColor(code == nil ? Theme.danger : (isExpiring ? Theme.warning : .primary))
+					.foregroundStyle(code == nil ? Theme.danger : (isExpiring ? Theme.warning : .primary))
 					.contentTransition(.numericText())
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -210,7 +210,7 @@ private struct TOTPAccountRow: View {
 				} label: {
 					Image(systemName: "trash")
 						.appFont(.iconButton)
-						.foregroundColor(Theme.danger)
+						.foregroundStyle(Theme.danger)
 				}
 				.buttonStyle(.borderless)
 				.opacity(isHovered ? 1.0 : 0.3)
@@ -234,7 +234,7 @@ private struct TOTPAccountRow: View {
 			Text("\(remaining)")
 				.appFont(.meta)
 				.monospacedDigit()
-				.foregroundColor(isExpiring ? Theme.warning : .secondary)
+				.foregroundStyle(isExpiring ? Theme.warning : .secondary)
 		}
 		.frame(width: 28, height: 28)
 	}
@@ -253,7 +253,7 @@ private struct TOTPAccountRow: View {
 						.monospacedDigit()
 				}
 			}
-			.foregroundColor(account.backupCodes.isEmpty ? .secondary : accent)
+			.foregroundStyle(account.backupCodes.isEmpty ? .secondary : accent)
 		}
 		.buttonStyle(.borderless)
 		.opacity(account.backupCodes.isEmpty && !isHovered && !showingBackupCodes ? 0.3 : 1.0)
@@ -316,7 +316,7 @@ private struct BackupCodesPanel: View {
 				if !account.backupCodes.isEmpty && !isEditing {
 					Text("\(account.unusedBackupCodeCount) of \(account.backupCodes.count) left")
 						.appFont(.caption)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 				Spacer()
 				if !isEditing {
@@ -346,7 +346,7 @@ private struct BackupCodesPanel: View {
 			} else if account.backupCodes.isEmpty {
 				Text("No backup codes saved. Paste the recovery codes the site gave you.")
 					.appFont(.caption)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			} else {
 				LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
 					ForEach(account.backupCodes) { code in
@@ -355,7 +355,7 @@ private struct BackupCodesPanel: View {
 				}
 				Text("Click a code to copy it and mark it used. Right-click to undo.")
 					.appFont(.meta)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 		}
 	}
@@ -369,7 +369,7 @@ private struct BackupCodesPanel: View {
 			Text(code.code)
 				.appFont(.meta, design: .monospaced)
 				.strikethrough(code.isUsed)
-				.foregroundColor(code.isUsed ? .secondary : .primary)
+				.foregroundStyle(code.isUsed ? Color.secondary : Color.primary)
 				.lineLimit(1)
 				.minimumScaleFactor(0.7)
 				.frame(maxWidth: .infinity)
@@ -401,7 +401,7 @@ private struct BackupCodesEditor: View {
 			if text.isEmpty {
 				Text("One code per line")
 					.appFont(.meta, design: .monospaced)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 					.padding(.horizontal, 9)
 					.padding(.vertical, 4)
 					.allowsHitTesting(false)
@@ -436,7 +436,7 @@ private struct TOTPAddView: View {
 	@State private var saveError: String?
 
 	/// Parsed result of the current form, applied with the form's extra options.
-	private var parsed: Result<TOTPAccount, Error> {
+	private var parsed: Result<TOTPAccount, any Error> {
 		Result {
 			var account = try TOTPAccount.parse(input, issuer: issuer, accountName: accountName)
 			account.algorithm = algorithm
@@ -491,7 +491,7 @@ private struct TOTPAddView: View {
 						Text("Localhost account")
 						Text("List under Localhost instead of Others")
 							.appFont(.caption)
-							.foregroundColor(.secondary)
+							.foregroundStyle(Color.secondary)
 					}
 					Spacer()
 					Toggle("", isOn: Binding(
@@ -508,12 +508,12 @@ private struct TOTPAddView: View {
 							.appFont(.subheadline)
 						Text("optional")
 							.appFont(.caption)
-							.foregroundColor(.secondary)
+							.foregroundStyle(Color.secondary)
 						Spacer()
 						if backupCodeCount > 0 {
 							Text("\(backupCodeCount) codes")
 								.appFont(.caption)
-								.foregroundColor(.secondary)
+								.foregroundStyle(Color.secondary)
 						}
 					}
 					BackupCodesEditor(text: $backupCodesText)
@@ -572,7 +572,7 @@ private struct TOTPAddView: View {
 		if let saveError {
 			Label(saveError, systemImage: "exclamationmark.triangle.fill")
 				.appFont(.caption)
-				.foregroundColor(Theme.danger)
+				.foregroundStyle(Theme.danger)
 		} else if !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
 			switch parsed {
 			case .success(let account):
@@ -580,20 +580,20 @@ private struct TOTPAddView: View {
 					HStack {
 						Text("Current code")
 							.appFont(.caption)
-							.foregroundColor(.secondary)
+							.foregroundStyle(Color.secondary)
 						Text(TOTPGenerator.code(for: account, at: context.date).map(TOTPGenerator.formatted) ?? "—")
 							.appFont(.body, design: .monospaced)
 						Spacer()
 						Text("\(TOTPGenerator.secondsRemaining(for: account, at: context.date))s")
 							.appFont(.caption)
 							.monospacedDigit()
-							.foregroundColor(.secondary)
+							.foregroundStyle(Color.secondary)
 					}
 				}
 			case .failure(let error):
 				Label(error.localizedDescription, systemImage: "exclamationmark.circle")
 					.appFont(.caption)
-					.foregroundColor(Theme.warning)
+					.foregroundStyle(Theme.warning)
 			}
 		}
 	}

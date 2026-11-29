@@ -20,8 +20,10 @@ final class GlobalShortcutManager {
 	static let defaultModifiers = Int(optionKey)
 	static let defaultLabel = "⌥ + C"
 
-	private var hotKeyRef: EventHotKeyRef?
-	private let handlerRef: EventHandlerRef?
+	// Unsafe only so the nonisolated `deinit` can release them; every other
+	// access is on the main actor.
+	private nonisolated(unsafe) var hotKeyRef: EventHotKeyRef?
+	private nonisolated(unsafe) let handlerRef: EventHandlerRef?
 
 	init() {
 		// The press handler is combination-independent, so it is installed once
