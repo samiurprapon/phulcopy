@@ -34,6 +34,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var shortcutHandler: EventHandlerRef?
     private var pasteTargetApplication: NSRunningApplication?
     private var pasteAfterSelection = false
+    /// Invisible 1x1 window at the cursor that a shortcut-opened popover
+    /// points at. NSPopover can only anchor to a view, never a screen point.
+    private var cursorAnchorWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyAppearance()
@@ -203,7 +206,11 @@ private func setupMenuBar() {
         pasteTargetApplication = targetApplication?.processIdentifier == currentProcessIdentifier
             ? pasteTargetApplication
             : targetApplication
-        showPopover(pasteAfterSelection: pasteTargetApplication != nil)
+        if popover?.isShown == true {
+            popover?.performClose(nil)
+            return
+        }
+        showPopover(pasteAfterSelection: pasteTargetApplication != nil, atCursor: true)
     }
 
     @objc private func pasteToPreviousApplication() {
@@ -289,6 +296,17 @@ private func setupMenuBar() {
 
     func popoverDidClose(_ notification: Notification) {
         postPopoverVisibility(false)
+        removeCursorAnchor()
+
+        // Closed from the shortcut without picking anything (Esc, or the
+        // shortcut again): hand focus back to the app the user was in. A
+        // click elsewhere has already activated another app, so skip that.
+        if pasteAfterSelection,
+            let targetApplication = pasteTargetApplication,
+            NSApp.isActive
+        {
+            targetApplication.activate()
+        }
         pasteAfterSelection = false
         pasteTargetApplication = nil
     }
@@ -331,11 +349,13 @@ private func setupMenuBar() {
         if popover.isShown {
             popover.performClose(nil)
         } else {
-            showPopover(pasteAfterSelection: false)
+            showPopover(pasteAfterSelection: false, atCursor: false)
         }
     }
 
-    private func showPopover(pasteAfterSelection: Bool) {
+    /// Shows the popover under the status item, or at the mouse cursor when
+    /// opened from the global shortcut.
+    private func showPopover(pasteAfterSelection: Bool, atCursor: Bool) {
         self.pasteAfterSelection = pasteAfterSelection
         if !pasteAfterSelection {
             pasteTargetApplication = nil
@@ -352,7 +372,64 @@ private func setupMenuBar() {
         DispatchQueue.main.async { [weak self] in
             guard let self, !popover.isShown else { return }
             popover.contentViewController = self.getHostingController()
-            popover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
+            if atCursor, let (anchorView, edge) = self.makeCursorAnchor() {
+                popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: edge)
+            } else {
+                popover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
+            }
         }
+    }
+
+    // MARK: - Cursor anchor
+
+    /// Places the invisible anchor window at the mouse cursor and returns its
+    /// view plus the edge to open from. The anchor is shifted inward so the
+    /// whole popover fits on the cursor's screen (menu bar and Dock aware).
+    private func makeCursorAnchor() -> (NSView, NSRectEdge)? {
+        removeCursorAnchor()
+
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else { return nil }
+
+        let size = AppConstants.UI.popoverSize
+        // Room for the popover's arrow and frame between anchor and content.
+        let arrowAllowance: CGFloat = 20
+
+        // NSPopover centres itself horizontally on the anchor.
+        let halfWidth = size.width / 2
+        let x = min(max(mouse.x, visible.minX + halfWidth), visible.maxX - halfWidth)
+
+        // Prefer opening below the cursor; flip above when there is no room.
+        let fitsBelow = mouse.y - size.height - arrowAllowance >= visible.minY
+        let edge: NSRectEdge = fitsBelow ? .minY : .maxY
+        let y = fitsBelow
+            ? min(mouse.y, visible.maxY)
+            : min(mouse.y, visible.maxY - size.height - arrowAllowance)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: x, y: y, width: 1, height: 1),
+            styleMask: .borderless,
+            backing: .buffered,
+            defer: false
+        )
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.ignoresMouseEvents = true
+        window.isReleasedWhenClosed = false
+        // Above normal and full-screen app windows, on whichever Space is active.
+        window.level = .statusBar
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        window.orderFrontRegardless()
+
+        cursorAnchorWindow = window
+        guard let contentView = window.contentView else { return nil }
+        return (contentView, edge)
+    }
+
+    private func removeCursorAnchor() {
+        cursorAnchorWindow?.orderOut(nil)
+        cursorAnchorWindow = nil
     }
 }
