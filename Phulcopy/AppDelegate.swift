@@ -23,7 +23,7 @@ private extension NSImage {
 class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     var statusItem: NSStatusItem?
     var popover: NSPopover?
-    var clipboardManager = ClipboardManager()
+    var clipboardManager = ClipboardManager(isInert: TestEnvironment.isActive)
     var updateService = UpdateService()
     let totpStore = TOTPStore()
     var hostingController: NSViewController?
@@ -58,6 +58,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             AppConstants.UserDefaultsKeys.globalShortcutModifiers: GlobalShortcutManager.defaultModifiers,
             AppConstants.UserDefaultsKeys.globalShortcutLabel: GlobalShortcutManager.defaultLabel
         ])
+
+        guard !TestEnvironment.isActive else { return }
 
         applyAppearance()
         setupMenuBar()

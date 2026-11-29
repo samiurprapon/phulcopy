@@ -23,10 +23,8 @@ final class ClipboardManager {
 	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 	@ObservationIgnored @AppStorage(AppConstants.UserDefaultsKeys.maxStorageMB) private var maxStorageMB: Int = AppConstants.Storage.defaultMaxStorageMB
 
-	/// Shared coders — allocated once. All encode/decode happens on the main
-	/// thread (timer + UI actions), so sharing a single instance is safe.
+	/// Shared for size measurement, which only happens on the main thread.
 	@ObservationIgnored private static let encoder = JSONEncoder()
-	@ObservationIgnored private static let decoder = JSONDecoder()
 
 	/// Decoded row thumbnails, keyed by item id — rows must not decode image
 	/// bytes on every body evaluation.
@@ -68,7 +66,21 @@ final class ClipboardManager {
 	/// Pending debounced persist (see persistItems()).
 	@ObservationIgnored private var persistTask: Task<Void, Never>?
 
-	init() {
+	/// Serial so an older background save can never land after a newer one.
+	@ObservationIgnored private static let persistQueue = DispatchQueue(label: "io.prapon.Phulcopy.persist", qos: .utility)
+
+	/// nil keeps history in memory only for this session.
+	@ObservationIgnored private var store: ClipboardHistoryStore?
+
+	/// Off for the session when saved history could not be read: its images
+	/// would look like orphans.
+	@ObservationIgnored private var canSweepImages = true
+
+	/// `isInert` (unit-test host) neither reads nor writes stored data and
+	/// never polls the pasteboard.
+	init(store: ClipboardHistoryStore? = .standard(), isInert: Bool = false) {
+		self.store = isInert ? nil : store
+		guard !isInert else { return }
 		loadSavedItems()
 		if !privateMode {
 			startMonitoring()
@@ -593,40 +605,36 @@ final class ClipboardManager {
 
 	/// Debounced-path persist: snapshot on the main thread, then encode + write
 	/// + sweep off it — the full-history encode could land mid-scroll after any
-	/// mutation. (Local encoder: the shared static one is not Sendable.)
+	/// mutation.
 	private func persistDebounced() {
+		guard let write = makePersistWork() else { return }
+		Self.persistQueue.async { autoreleasepool(invoking: write) }
+	}
+
+	/// Snapshots the current state into a save that can run on any thread. The
+	/// sweep is skipped unless both lists were written, since the old file
+	/// would still reference the images.
+	private func makePersistWork() -> (() -> Void)? {
+		guard let store else { return nil }
 		persistActiveItemId()
 		let items = clipboardItems
 		let favorites = favoriteItems
+		let cutoff = Date()
 		let sweep = sweepOrphanImages()
-		Task.detached(priority: .utility) {
-			let encoder = JSONEncoder()
-			if let encoded = try? encoder.encode(items) {
-				UserDefaults.standard.set(encoded, forKey: "clipboardItems")
-			}
-			if let encoded = try? encoder.encode(favorites) {
-				UserDefaults.standard.set(encoded, forKey: "favoriteItems")
-			}
-			if let sweep {
-				ClipboardImageStore.sweep(keepingReferenced: sweep)
+		return {
+			let savedItems = store.save(items, as: .clipboard)
+			let savedFavorites = store.save(favorites, as: .favorites)
+			if let sweep, savedItems, savedFavorites {
+				ClipboardImageStore.sweep(keepingReferenced: sweep, writtenBefore: cutoff)
 			}
 		}
 	}
 
 	/// Immediate synchronous persist — init-time writes and app termination
-	/// must not wait out the debounce window (and a detached task would not
-	/// survive termination).
+	/// must not wait out the debounce window. Waits for queued saves first.
 	private func persistItemsNow() {
-		if let encoded = try? Self.encoder.encode(clipboardItems) {
-			UserDefaults.standard.set(encoded, forKey: "clipboardItems")
-		}
-		if let encoded = try? Self.encoder.encode(favoriteItems) {
-			UserDefaults.standard.set(encoded, forKey: "favoriteItems")
-		}
-		persistActiveItemId()
-		if let sweep = sweepOrphanImages() {
-			ClipboardImageStore.sweep(keepingReferenced: sweep)
-		}
+		guard let write = makePersistWork() else { return }
+		Self.persistQueue.sync(execute: write)
 	}
 
 	/// Flushes any pending debounced persist (call from applicationWillTerminate).
@@ -644,6 +652,7 @@ final class ClipboardManager {
 	/// captures leave it unchanged, so no directory listing runs for them.
 	/// Returns the set when a sweep is due, nil to skip.
 	private func sweepOrphanImages() -> Set<String>? {
+		guard canSweepImages else { return nil }
 		var referenced = Set<String>()
 		for item in clipboardItems + favoriteItems {
 			if let fileName = item.imageFileName {
@@ -658,7 +667,7 @@ final class ClipboardManager {
 	// MARK: - Storage limit
 
 	/// Total bytes held by image payloads: files in the store plus any inline
-	/// fallback bytes still living in UserDefaults.
+	/// fallback bytes still living in the history files.
 	func usedImageStorageBytes() -> Int64 {
 		var total = ClipboardImageStore.totalBytes()
 		for item in clipboardItems + favoriteItems {
@@ -671,7 +680,7 @@ final class ClipboardManager {
 
 	/// Per-category usage for the Settings breakdown. Image payloads are
 	/// measured on disk; history and favorites are measured as their encoded
-	/// plist footprint. Categories sum to the capped overall usage.
+	/// JSON footprint. Categories sum to the capped overall usage.
 	///
 	/// Counts intentionally mirror byte semantics: a favorited text item
 	/// contributes to both `textCount` and `favoritesCount`, just as its
@@ -769,7 +778,7 @@ final class ClipboardManager {
 	}
 
 	/// Bytes an item contributes to overall usage: stored image payload for
-	/// image items, encoded plist footprint for text/file items.
+	/// image items, encoded JSON footprint for text/file items.
 	private func footprint(of item: ClipboardItem) -> Int64 {
 		if item.isImageItem {
 			var bytes = item.imageFileName.map { ClipboardImageStore.fileSize(fileName: $0) } ?? 0
@@ -783,6 +792,7 @@ final class ClipboardManager {
 
 	/// Cheap persist: writes only the active id. Use when only the highlighted row changed.
 	private func persistActiveItemId() {
+		guard store != nil else { return }
 		if let activeId = activeItemId {
 			UserDefaults.standard.set(activeId.uuidString, forKey: "activeItemId")
 		} else {
@@ -790,16 +800,28 @@ final class ClipboardManager {
 		}
 	}
 
-	private func loadSavedItems() {
-		if let data = UserDefaults.standard.data(forKey: "clipboardItems"),
-			let items = try? Self.decoder.decode([ClipboardItem].self, from: data)
-		{
-			clipboardItems = items
+	/// Reads one list, degrading the session when its data is unusable: no
+	/// image sweep, and no saving at all if a save would destroy that data.
+	private func loadList(_ list: ClipboardHistoryStore.List, from store: ClipboardHistoryStore) -> [ClipboardItem] {
+		switch store.load(list) {
+		case .loaded(let items):
+			return items
+		case .missing:
+			return []
+		case .unreadable:
+			canSweepImages = false
+			return []
+		case .blocked:
+			canSweepImages = false
+			self.store = nil
+			return []
 		}
-		if let data = UserDefaults.standard.data(forKey: "favoriteItems"),
-			let items = try? Self.decoder.decode([ClipboardItem].self, from: data)
-		{
-			favoriteItems = items
+	}
+
+	private func loadSavedItems() {
+		if let store {
+			clipboardItems = loadList(.clipboard, from: store)
+			favoriteItems = loadList(.favorites, from: store)
 		}
 		if let activeIdString = UserDefaults.standard.string(forKey: "activeItemId"),
 			let activeId = UUID(uuidString: activeIdString)
@@ -830,7 +852,7 @@ final class ClipboardManager {
 	}
 
 	/// One-time migration: moves inline image payloads (pre-disk-store builds)
-	/// into ClipboardImageStore so the plist holds metadata only. Failed writes
+	/// into ClipboardImageStore so saved history holds metadata only. Failed writes
 	/// stay inline and retry on the next launch. Runs in init before any UI
 	/// observes, so rows never see a half-migrated state.
 	private func migrateInlineImagesToDisk() {
