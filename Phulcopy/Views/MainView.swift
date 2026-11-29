@@ -63,6 +63,7 @@ enum MainTab: String, CaseIterable {
 struct MainView: View {
     @Environment(ClipboardManager.self) private var clipboardManager
     @Environment(TOTPStore.self) private var totpStore
+    @EnvironmentObject private var updateService: UpdateService
     @Environment(\.themeAccent) private var accent
     @AppStorage(AppConstants.UserDefaultsKeys.selectedMainTab) private var selectedTab: MainTab = .clipboard
     @State private var showingSettings = false
@@ -219,6 +220,16 @@ struct MainView: View {
         } bottom: {
             SidebarButton(systemImage: "gear", title: "Preferences") {
                 showingSettings = true
+            }
+            .overlay(alignment: .topTrailing) {
+                if updateService.updateAvailable {
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 7, height: 7)
+                        .padding(5)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("Update available")
+                }
             }
             SidebarButton(systemImage: "power", title: "Quit Phulcopy") {
                 NSApplication.shared.terminate(nil)
