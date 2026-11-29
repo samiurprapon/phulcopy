@@ -75,8 +75,7 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.maxStorageMB) private var maxStorageMB: Int = AppConstants.Storage.defaultMaxStorageMB
-	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
-	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = AppConstants.Update.defaultAutoCheckUpdates
 	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.showFullClipboardContent) private var showFullContent: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
@@ -93,6 +92,9 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.fontFamily) private var fontFamily: String = AppConstants.UI.systemFontFamily
 	@AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
 	@AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
+	@State private var launchAtLogin = false
+	@State private var launchAtLoginNeedsApproval = false
+	@State private var launchAtLoginError: String?
 	@State private var shortcutConflict = false
 	@State private var availableFontFamilies: [String] = []
 
@@ -134,8 +136,13 @@ struct SettingsView: View {
 			shortcutConflict = GlobalShortcutManager.isReservedBySystem(
 				keyCode: shortcutKeyCode, modifiers: shortcutModifiers
 			)
+			refreshLaunchAtLogin()
 			clampDisplayToRemember()
 			refreshStorageUsage()
+		}
+		// Catches a change made in System Settings while this pane was open.
+		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+			refreshLaunchAtLogin()
 		}
 		.onChange(of: rememberClippings) {
 			clampDisplayToRemember()
@@ -156,6 +163,27 @@ struct SettingsView: View {
 
 	private func refreshStorageUsage() {
 		breakdown = clipboardManager.storageBreakdown()
+	}
+
+	private func refreshLaunchAtLogin() {
+		launchAtLogin = LaunchAtLogin.isRegistered
+		launchAtLoginNeedsApproval = LaunchAtLogin.needsApproval
+	}
+
+	/// Re-reads the state afterwards, so a refused change snaps back.
+	private var launchAtLoginBinding: Binding<Bool> {
+		Binding(
+			get: { launchAtLogin },
+			set: { enabled in
+				do {
+					try LaunchAtLogin.setRegistered(enabled)
+					launchAtLoginError = nil
+				} catch {
+					launchAtLoginError = error.localizedDescription
+				}
+				refreshLaunchAtLogin()
+			}
+		)
 	}
 
 	/// Keeps Remember ≥ Display: storage is trimmed to Remember, so a Display
@@ -312,7 +340,7 @@ struct SettingsView: View {
 
 				settingRow(
 					title: "Font Family",
-					subtitle: "Typeface used for list, search and code text",
+					subtitle: "Typeface for list and search text; codes stay monospaced",
 					content:
 						Picker("Font", selection: $fontFamily) {
 							Text(AppConstants.UI.systemFontFamily).tag(AppConstants.UI.systemFontFamily)
@@ -356,9 +384,22 @@ struct SettingsView: View {
 					title: "Launch at Login",
 					subtitle: "Start Phulcopy automatically when you log in",
 					content:
-						Toggle("", isOn: $startAtStartup)
+						Toggle("", isOn: launchAtLoginBinding)
 							.toggleStyle(.switch)
 				)
+
+				if launchAtLoginNeedsApproval {
+					Button("Allow Phulcopy in System Settings…", action: LaunchAtLogin.openSystemSettings)
+						.buttonStyle(.link)
+						.font(.footnote)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.padding(.horizontal, 12)
+				} else if let launchAtLoginError {
+					Label(launchAtLoginError, systemImage: "exclamationmark.triangle.fill")
+						.font(.footnote)
+						.foregroundColor(Theme.warning)
+						.padding(.horizontal, 12)
+				}
 			}
 
 			settingsGroup("Copy Feedback") {
@@ -526,11 +567,15 @@ struct SettingsView: View {
 			settingsGroup("Automatic Updates") {
 				settingRow(
 					title: "Check on Startup",
-					subtitle: "Check for updates automatically when Phulcopy launches",
+					subtitle: AppConstants.Update.isLaunchCheckAvailable
+						? "Check for updates automatically when Phulcopy launches"
+						: "Not available yet. Use Check for Updates below",
 					content:
-						Toggle("", isOn: $autoCheckUpdates)
+						Toggle("", isOn: AppConstants.Update.isLaunchCheckAvailable ? $autoCheckUpdates : .constant(false))
 							.toggleStyle(.switch)
 				)
+				.disabled(!AppConstants.Update.isLaunchCheckAvailable)
+				.opacity(AppConstants.Update.isLaunchCheckAvailable ? 1 : 0.5)
 			}
 
 			settingsGroup("Check for Updates") {

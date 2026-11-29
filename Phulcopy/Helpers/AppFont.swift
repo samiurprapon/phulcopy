@@ -46,8 +46,9 @@ enum AppFont {
 		NSFontManager.shared.availableFontFamilies.sorted()
 	}
 
-	/// Base size × scale factor, in the chosen family. `design` only applies to
-	/// the system font (e.g. monospaced readout).
+	/// Base size × scale factor, in the chosen family. An explicit `design`
+	/// always uses the system font: codes and passwords must stay monospaced
+	/// whatever family is picked.
 	static func resolved(baseSize: CGFloat, family: String, manualSize: Int,
 						 autoScale: Bool, popoverWidth: Int, popoverHeight: Int,
 						 design: Font.Design?, weight: Font.Weight?) -> Font {
@@ -56,7 +57,7 @@ enum AppFont {
 		let scale = content / CGFloat(AppConstants.UI.defaultFontSize)
 		let size = (baseSize * scale).rounded()
 		let isSystem = family.isEmpty || family == AppConstants.UI.systemFontFamily
-		let font: Font = isSystem
+		let font: Font = isSystem || design != nil
 			? .system(size: size, design: design ?? .default)
 			: .custom(family, size: size)
 		return weight.map { font.weight($0) } ?? font
@@ -87,7 +88,7 @@ private struct AppFontModifier: ViewModifier {
 }
 
 extension View {
-	/// Applies the app font for `role`. `design` only affects the system font.
+	/// Applies the app font for `role`. `design` opts out of the chosen family.
 	func appFont(_ role: AppFontRole, design: Font.Design? = nil) -> some View {
 		modifier(AppFontModifier(role: role, design: design))
 	}

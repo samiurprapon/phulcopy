@@ -5,6 +5,7 @@
  Covers history persistence, migration from UserDefaults and damaged-data handling.
 */
 
+import SwiftUI
 import XCTest
 @testable import Phulcopy
 
@@ -112,5 +113,18 @@ final class ClipboardHistoryStoreTests: XCTestCase {
 		XCTAssertTrue(ClipboardImageStore.isOrphan(url, referenced: [], cutoff: later))
 		XCTAssertFalse(ClipboardImageStore.isOrphan(url, referenced: ["image.png"], cutoff: later))
 		XCTAssertFalse(ClipboardImageStore.isOrphan(url, referenced: [], cutoff: earlier))
+	}
+
+	func testExplicitDesignIgnoresCustomFamily() {
+		func font(_ family: String, design: Font.Design?) -> Font {
+			AppFont.resolved(
+				baseSize: 19, family: family, manualSize: AppConstants.UI.defaultFontSize,
+				autoScale: false, popoverWidth: 440, popoverHeight: 520,
+				design: design, weight: nil
+			)
+		}
+		let system = AppConstants.UI.systemFontFamily
+		XCTAssertEqual(font("Times New Roman", design: .monospaced), font(system, design: .monospaced))
+		XCTAssertNotEqual(font("Times New Roman", design: nil), font(system, design: nil))
 	}
 }
