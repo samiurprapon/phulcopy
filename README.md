@@ -11,6 +11,10 @@
 * 📋 **Clipboard History**
   Automatically tracks and stores copied text, images, and file paths.
 
+* **Global Shortcut**
+  Press `Option+C` to open Phulcopy, use the arrow keys to choose a clipping,
+  and press `Return` to paste it into the previously focused application.
+
 * 🌗 **Dark & Light Mode Support**
   Adapts seamlessly to macOS appearance settings.
 

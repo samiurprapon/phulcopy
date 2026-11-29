@@ -82,10 +82,13 @@ struct MainView: View {
     // (bottom of the LazyVStack) scrolls into view. Never shrinks —
     // it's just a prefix cap over an already-lazy stack.
     @State private var visibleCount = AppConstants.Clipboard.loadChunkSize
+    @State private var keyboardSelectionId: UUID?
+    @State private var pasteAfterSelection = false
     // Controlled focus so the field never auto-grabs firstResponder when the
     // popover opens — it is focused only when the user clicks it.
     // (FocusState takes no initial value; Bool defaults to unfocused.)
     @FocusState private var searchFocused: Bool
+    @FocusState private var keyboardNavigationFocused: Bool
 
     var body: some View {
         ZStack {
@@ -121,6 +124,10 @@ struct MainView: View {
         .onChange(of: selectedTab) { _, _ in
             // Switching tabs unfocuses the search field; per-tab queries are preserved.
             searchFocused = false
+            keyboardSelectionId = keyboardItems.first?.id
+            if selectedTab.group == .history {
+                keyboardNavigationFocused = true
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
             // The hosting controller is cached/reused across open-close cycles,
@@ -128,7 +135,40 @@ struct MainView: View {
             // strictly click-to-focus even after a focused close.
             if let visible = note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool, visible {
                 searchFocused = false
+                let shouldPaste = note.userInfo?[AppConstants.Notifications.pasteAfterSelectionUserInfoKey] as? Bool ?? false
+                pasteAfterSelection = shouldPaste
+                if shouldPaste {
+                    selectedTab = .clipboard
+                }
+                keyboardSelectionId = (shouldPaste ? filteredClipboardItems : keyboardItems).first?.id
+                DispatchQueue.main.async {
+                    keyboardNavigationFocused = shouldPaste || selectedTab.group == .history
+                }
+            } else {
+                pasteAfterSelection = false
+                keyboardNavigationFocused = false
             }
+        }
+        .focusable()
+        .focused($keyboardNavigationFocused)
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) {
+            moveKeyboardSelection(by: -1)
+            return keyboardItems.isEmpty ? .ignored : .handled
+        }
+        .onKeyPress(.downArrow) {
+            moveKeyboardSelection(by: 1)
+            return keyboardItems.isEmpty ? .ignored : .handled
+        }
+        .onKeyPress(.return) {
+            activateKeyboardSelection() ? .handled : .ignored
+        }
+        .onKeyPress(.escape) {
+            NotificationCenter.default.post(
+                name: AppConstants.Notifications.dismissPopover,
+                object: nil
+            )
+            return .handled
         }
     }
 
@@ -314,6 +354,45 @@ struct MainView: View {
         fuzzyFilter(clipboardManager.favoriteItems, query: favoritesSearchText, limit: visibleCount)
     }
 
+    private var keyboardItems: [ClipboardItem] {
+        switch selectedTab {
+        case .clipboard: filteredClipboardItems
+        case .favorites: filteredFavoriteItems
+        default: []
+        }
+    }
+
+    private func moveKeyboardSelection(by offset: Int) {
+        let items = keyboardItems
+        guard !items.isEmpty else {
+            keyboardSelectionId = nil
+            return
+        }
+
+        guard let keyboardSelectionId,
+              let currentIndex = items.firstIndex(where: { $0.id == keyboardSelectionId }) else {
+            self.keyboardSelectionId = offset < 0 ? items.last?.id : items.first?.id
+            return
+        }
+
+        let nextIndex = (currentIndex + offset + items.count) % items.count
+        self.keyboardSelectionId = items[nextIndex].id
+    }
+
+    private func activateKeyboardSelection() -> Bool {
+        guard let keyboardSelectionId,
+              let item = keyboardItems.first(where: { $0.id == keyboardSelectionId }) else { return false }
+
+        clipboardManager.copyToClipboard(item)
+        if pasteAfterSelection {
+            NotificationCenter.default.post(
+                name: AppConstants.Notifications.pasteToPreviousApplication,
+                object: nil
+            )
+        }
+        return true
+    }
+
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
@@ -410,50 +489,59 @@ struct MainView: View {
         emptyTitle: String,
         emptyHint: String
     ) -> some View {
-        ScrollView {
-            LazyVStack(spacing: 4) {
-                if source.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: emptyIcon)
-                            .font(.largeTitle)
-                            .foregroundColor(.secondary)
-                        Text(emptyTitle)
-                            .font(.headline)
-                            .foregroundColor(.secondary)
-                        Text(emptyHint)
-                            .font(.subheadline)
-                            .foregroundColor(.primary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(40)
-                } else if filtered.isEmpty {
-                    emptySearchState()
-                } else {
-                    ForEach(
-                        Array(filtered.enumerated()),
-                        id: \.element.id
-                    ) { index, item in
-                        ClipboardItemRow(
-                            item: item,
-                            index: index,
-                            isActive: clipboardManager.activeItemId == item.id
-                        )
-                        .equatable()
-                    }
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    if source.isEmpty {
+                        VStack(spacing: 12) {
+                            Image(systemName: emptyIcon)
+                                .font(.largeTitle)
+                                .foregroundColor(.secondary)
+                            Text(emptyTitle)
+                                .font(.headline)
+                                .foregroundColor(.secondary)
+                            Text(emptyHint)
+                                .font(.subheadline)
+                                .foregroundColor(.primary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(40)
+                    } else if filtered.isEmpty {
+                        emptySearchState()
+                    } else {
+                        ForEach(
+                            Array(filtered.enumerated()),
+                            id: \.element.id
+                        ) { index, item in
+                            ClipboardItemRow(
+                                item: item,
+                                index: index,
+                                isActive: keyboardSelectionId == item.id,
+                                pasteAfterCopy: pasteAfterSelection
+                            )
+                            .equatable()
+                        }
 
-                    // Sentinel: materializes only when lazily scrolled near.
-                    // Self-correcting — if a bump yields no more matches,
-                    // filtered.count < visibleCount next pass and this hides.
-                    if filtered.count == visibleCount && visibleCount < cap {
-                        Color.clear
-                            .frame(height: 1)
-                            .onAppear { visibleCount += AppConstants.Clipboard.loadChunkSize }
+                        // Sentinel: materializes only when lazily scrolled near.
+                        // Self-correcting — if a bump yields no more matches,
+                        // filtered.count < visibleCount next pass and this hides.
+                        if filtered.count == visibleCount && visibleCount < cap {
+                            Color.clear
+                                .frame(height: 1)
+                                .onAppear { visibleCount += AppConstants.Clipboard.loadChunkSize }
+                        }
                     }
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .onChange(of: keyboardSelectionId) { _, itemId in
+                guard let itemId else { return }
+                withAnimation(.easeOut(duration: 0.12)) {
+                    proxy.scrollTo(itemId, anchor: .center)
+                }
+            }
         }
     }
 

@@ -179,6 +179,10 @@ enum AppConstants {
 		/// userInfo[popoverVisibleUserInfoKey] = Bool.
 		static let popoverVisibilityChanged = Notification.Name("io.prapon.Phulcopy.popoverVisibilityChanged")
 		static let popoverVisibleUserInfoKey = "visible"
+		static let pasteAfterSelectionUserInfoKey = "pasteAfterSelection"
+
+		/// Posted after a clipping is selected from a shortcut-opened popover.
+		static let pasteToPreviousApplication = Notification.Name("io.prapon.Phulcopy.pasteToPreviousApplication")
 
 		/// Posted when Private Mode is toggled on/off.
 		/// userInfo[privateModeUserInfoKey] = Bool.

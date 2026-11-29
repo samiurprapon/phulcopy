@@ -5,6 +5,8 @@
     Created by Samiur Prapon on 31/5/25.
 */
 
+import ApplicationServices
+import Carbon.HIToolbox
 import SwiftUI
 
 private extension NSImage {
@@ -28,16 +30,72 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var baseIcon: NSImage?
     private var lastPrivateMode: Bool = false
     private var defaultsObserver: NSObjectProtocol?
+    private var shortcutHotKey: EventHotKeyRef?
+    private var shortcutHandler: EventHandlerRef?
+    private var pasteTargetApplication: NSRunningApplication?
+    private var pasteAfterSelection = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         applyAppearance()
         setupMenuBar()
+        registerGlobalShortcut()
         observePrivateMode()
         observeDismissPopover()
+        observePasteToPreviousApplication()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         clipboardManager.flushPersist()
+        if let shortcutHotKey {
+            UnregisterEventHotKey(shortcutHotKey)
+        }
+        if let shortcutHandler {
+            RemoveEventHandler(shortcutHandler)
+        }
+    }
+
+    private func registerGlobalShortcut() {
+        var eventType = EventTypeSpec(
+            eventClass: OSType(kEventClassKeyboard),
+            eventKind: UInt32(kEventHotKeyPressed)
+        )
+        let handlerStatus = InstallEventHandler(
+            GetApplicationEventTarget(),
+            { _, _, userData in
+                guard let userData else { return OSStatus(eventNotHandledErr) }
+                let appDelegate = Unmanaged<AppDelegate>.fromOpaque(userData).takeUnretainedValue()
+                let targetApplication = NSWorkspace.shared.frontmostApplication
+                DispatchQueue.main.async {
+                    appDelegate.showPopoverFromShortcut(targetApplication: targetApplication)
+                }
+                return noErr
+            },
+            1,
+            &eventType,
+            Unmanaged.passUnretained(self).toOpaque(),
+            &shortcutHandler
+        )
+        guard handlerStatus == noErr else {
+            NSLog("Unable to install Option+C shortcut handler: %d", handlerStatus)
+            return
+        }
+
+        let hotKeyID = EventHotKeyID(signature: OSType(0x5048554C), id: 1) // PHUL
+        let registrationStatus = RegisterEventHotKey(
+            UInt32(kVK_ANSI_C),
+            UInt32(optionKey),
+            hotKeyID,
+            GetApplicationEventTarget(),
+            0,
+            &shortcutHotKey
+        )
+        if registrationStatus != noErr {
+            NSLog("Unable to register Option+C shortcut: %d", registrationStatus)
+            if let shortcutHandler {
+                RemoveEventHandler(shortcutHandler)
+                self.shortcutHandler = nil
+            }
+        }
     }
 
     // MARK: - Menu Bar
@@ -131,6 +189,81 @@ private func setupMenuBar() {
         )
     }
 
+    private func observePasteToPreviousApplication() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(pasteToPreviousApplication),
+            name: AppConstants.Notifications.pasteToPreviousApplication,
+            object: nil
+        )
+    }
+
+    private func showPopoverFromShortcut(targetApplication: NSRunningApplication?) {
+        let currentProcessIdentifier = ProcessInfo.processInfo.processIdentifier
+        pasteTargetApplication = targetApplication?.processIdentifier == currentProcessIdentifier
+            ? pasteTargetApplication
+            : targetApplication
+        showPopover(pasteAfterSelection: pasteTargetApplication != nil)
+    }
+
+    @objc private func pasteToPreviousApplication() {
+        guard pasteAfterSelection, let targetApplication = pasteTargetApplication else { return }
+
+        pasteAfterSelection = false
+        pasteTargetApplication = nil
+        popover?.performClose(nil)
+
+        let accessibilityOptions = [
+            kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
+        ] as CFDictionary
+        let canPostKeyboardEvents = AXIsProcessTrustedWithOptions(accessibilityOptions)
+        guard canPostKeyboardEvents else { return }
+
+        targetApplication.activate(options: [.activateAllWindows])
+        waitForApplicationAndPaste(targetApplication, remainingAttempts: 12)
+    }
+
+    private func waitForApplicationAndPaste(
+        _ targetApplication: NSRunningApplication,
+        remainingAttempts: Int
+    ) {
+        guard !targetApplication.isTerminated else { return }
+
+        let isFrontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            == targetApplication.processIdentifier
+        if isFrontmost || remainingAttempts == 0 {
+            Self.postPasteShortcut(to: targetApplication.processIdentifier)
+            return
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            self?.waitForApplicationAndPaste(
+                targetApplication,
+                remainingAttempts: remainingAttempts - 1
+            )
+        }
+    }
+
+    private static func postPasteShortcut(to processIdentifier: pid_t) {
+        guard let source = CGEventSource(stateID: .combinedSessionState),
+            let keyDown = CGEvent(
+                keyboardEventSource: source,
+                virtualKey: CGKeyCode(kVK_ANSI_V),
+                keyDown: true
+            ),
+            let keyUp = CGEvent(
+                keyboardEventSource: source,
+                virtualKey: CGKeyCode(kVK_ANSI_V),
+                keyDown: false
+            )
+        else { return }
+
+        keyDown.flags = .maskCommand
+        keyUp.flags = .maskCommand
+        keyDown.postToPid(processIdentifier)
+        keyUp.postToPid(processIdentifier)
+    }
+
     @objc func dismissPopover() {
         popover?.performClose(nil)
     }
@@ -156,13 +289,18 @@ private func setupMenuBar() {
 
     func popoverDidClose(_ notification: Notification) {
         postPopoverVisibility(false)
+        pasteAfterSelection = false
+        pasteTargetApplication = nil
     }
 
     private func postPopoverVisibility(_ visible: Bool) {
         NotificationCenter.default.post(
             name: AppConstants.Notifications.popoverVisibilityChanged,
             object: nil,
-            userInfo: [AppConstants.Notifications.popoverVisibleUserInfoKey: visible]
+            userInfo: [
+                AppConstants.Notifications.popoverVisibleUserInfoKey: visible,
+                AppConstants.Notifications.pasteAfterSelectionUserInfoKey: pasteAfterSelection
+            ]
         )
     }
 
@@ -193,14 +331,28 @@ private func setupMenuBar() {
         if popover.isShown {
             popover.performClose(nil)
         } else {
-            if let statusButton = statusItem?.button {
-                // Defer to next run loop to avoid layout recursion
-                DispatchQueue.main.async { [weak self] in
-                    guard let self = self else { return }
-                    popover.contentViewController = self.getHostingController()
-                    popover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
-                }
-            }
+            showPopover(pasteAfterSelection: false)
+        }
+    }
+
+    private func showPopover(pasteAfterSelection: Bool) {
+        self.pasteAfterSelection = pasteAfterSelection
+        if !pasteAfterSelection {
+            pasteTargetApplication = nil
+        }
+        guard let popover, let statusButton = statusItem?.button else { return }
+
+        if popover.isShown {
+            postPopoverVisibility(true)
+            return
+        }
+
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        // Defer to the next run loop to avoid layout recursion.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !popover.isShown else { return }
+            popover.contentViewController = self.getHostingController()
+            popover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
         }
     }
 }

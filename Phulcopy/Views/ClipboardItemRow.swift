@@ -12,6 +12,7 @@ struct ClipboardItemRow: View {
     let item: ClipboardItem
     let index: Int
     let isActive: Bool
+    let pasteAfterCopy: Bool
 
     @Environment(ClipboardManager.self) private var clipboardManager
     // Read directly so toggling re-renders rows even past `.equatable()`
@@ -21,7 +22,15 @@ struct ClipboardItemRow: View {
     @Environment(\.themeAccent) private var accent
 
     var body: some View {
-        Button(action: { clipboardManager.copyToClipboard(item) }) {
+        Button(action: {
+            clipboardManager.copyToClipboard(item)
+            if pasteAfterCopy {
+                NotificationCenter.default.post(
+                    name: AppConstants.Notifications.pasteToPreviousApplication,
+                    object: nil
+                )
+            }
+        }) {
             HStack(alignment: .top, spacing: 12) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(isActive ? accent : Color.clear)
@@ -136,7 +145,10 @@ struct ClipboardItemRow: View {
 /// Unchanged rows return `true` so SwiftUI skips re-evaluating their body.
 extension ClipboardItemRow: Equatable {
     static func == (lhs: ClipboardItemRow, rhs: ClipboardItemRow) -> Bool {
-        lhs.item == rhs.item && lhs.index == rhs.index && lhs.isActive == rhs.isActive
+        lhs.item == rhs.item
+            && lhs.index == rhs.index
+            && lhs.isActive == rhs.isActive
+            && lhs.pasteAfterCopy == rhs.pasteAfterCopy
     }
 }
 
