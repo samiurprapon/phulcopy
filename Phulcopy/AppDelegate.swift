@@ -425,14 +425,14 @@ private func setupMenuBar() {
     func popoverDidShow(_ notification: Notification) {
         // Grab the final frame (animations are off, so it's already positioned).
         popoverHomeFrame = popover?.contentViewController?.view.window?.frame
-        postPopoverVisibility(true)
+        postPopoverVisibility(true, in: .popover)
         // Release any auto-grabbed firstResponder (e.g. the search field) so the
         // field is click-to-focus, not focused on open.
         popover?.contentViewController?.view.window?.makeFirstResponder(nil)
     }
 
     func popoverDidClose(_ notification: Notification) {
-        postPopoverVisibility(false)
+        postPopoverVisibility(false, in: .popover)
 
         // Closed from the shortcut without picking anything (Esc, or the
         // shortcut again): hand focus back to the app the user was in. A
@@ -447,12 +447,13 @@ private func setupMenuBar() {
         pasteTargetApplication = nil
     }
 
-    private func postPopoverVisibility(_ visible: Bool) {
+    private func postPopoverVisibility(_ visible: Bool, in host: HostWindow) {
         NotificationCenter.default.post(
             name: AppConstants.Notifications.popoverVisibilityChanged,
             object: nil,
             userInfo: [
                 AppConstants.Notifications.popoverVisibleUserInfoKey: visible,
+                AppConstants.Notifications.hostWindowUserInfoKey: host,
                 AppConstants.Notifications.pasteAfterSelectionUserInfoKey: pasteAfterSelection
             ]
         )
@@ -499,7 +500,7 @@ private func setupMenuBar() {
         guard let popover, let statusButton = statusItem?.button else { return }
 
         if popover.isShown {
-            postPopoverVisibility(true)
+            postPopoverVisibility(true, in: .popover)
             return
         }
 
@@ -526,6 +527,7 @@ private func setupMenuBar() {
                 .environment(clipboardManager)
                 .environment(totpStore)
                 .environmentObject(updateService)
+                .environment(\.hostWindow, .shortcut)
                 .themedRoot()
         )
         // MainView sizes itself from @AppStorage; this frame just seeds the
@@ -547,7 +549,7 @@ private func setupMenuBar() {
         // reason (posting while the window is still ordering front leaves
         // SwiftUI's FocusState out of sync with AppKit).
         DispatchQueue.main.async { [weak self] in
-            self?.postPopoverVisibility(true)
+            self?.postPopoverVisibility(true, in: .shortcut)
         }
     }
 
@@ -590,7 +592,7 @@ private func setupMenuBar() {
     private func closeShortcutWindow() {
         guard let shortcutWindow, shortcutWindow.isVisible else { return }
         shortcutWindow.orderOut(nil)
-        postPopoverVisibility(false)
+        postPopoverVisibility(false, in: .shortcut)
 
         // Closed without picking (Esc, the shortcut again, or a click
         // elsewhere): hand focus back to the app the user came from.

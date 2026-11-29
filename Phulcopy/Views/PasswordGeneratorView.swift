@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct PasswordGeneratorView: View {
+	/// False while the hosting window is hidden; auto-regenerate pauses then.
+	let isHostVisible: Bool
 	var onCopied: () -> Void
 
 	@Environment(ClipboardManager.self) private var clipboardManager
@@ -27,7 +29,6 @@ struct PasswordGeneratorView: View {
 	@State private var isMasked: Bool = false
 	@State private var autoRegenProgress: Double = 1.0
 	@State private var autoRegenToken: Int = 0
-	@State private var isPopoverVisible: Bool = true
 
 	private var currentOptions: PasswordOptions {
 		PasswordOptions(
@@ -55,15 +56,13 @@ struct PasswordGeneratorView: View {
 		}
 		.onAppear {
 			isMasked = passwordMaskedByDefault
-			isPopoverVisible = true
 			regenerate()
 		}
 		.onDisappear {
 			disarmAutoRegen()
 		}
-		.onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
-			isPopoverVisible = (note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool) ?? false
-			if isPopoverVisible {
+		.onChange(of: isHostVisible) { _, visible in
+			if visible {
 				armAutoRegen()
 			} else {
 				disarmAutoRegen()
@@ -257,7 +256,7 @@ struct PasswordGeneratorView: View {
 	/// animates it down to empty over the interval, and schedules a regenerate
 	/// when it reaches zero. Stale cycles self-invalidate via `autoRegenToken`.
 	private func armAutoRegen() {
-		guard autoRegenerateEnabled, !poolIsEmpty, isPopoverVisible else { return }
+		guard autoRegenerateEnabled, !poolIsEmpty, isHostVisible else { return }
 
 		autoRegenProgress = 1.0
 		let interval = autoRegenerateInterval

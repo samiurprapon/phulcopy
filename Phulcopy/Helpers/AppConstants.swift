@@ -220,10 +220,12 @@ enum AppConstants {
 		/// Posted to ask AppDelegate to dismiss the popover (e.g. after copying a password)
 		static let dismissPopover = Notification.Name("io.prapon.Phulcopy.dismissPopover")
 
-		/// Posted by AppDelegate when the popover shows or closes.
-		/// userInfo[popoverVisibleUserInfoKey] = Bool.
+		/// Posted by AppDelegate when the popover or shortcut window shows or closes.
+		/// userInfo[popoverVisibleUserInfoKey] = Bool,
+		/// userInfo[hostWindowUserInfoKey] = HostWindow.
 		static let popoverVisibilityChanged = Notification.Name("io.prapon.Phulcopy.popoverVisibilityChanged")
 		static let popoverVisibleUserInfoKey = "visible"
+		static let hostWindowUserInfoKey = "hostWindow"
 		static let pasteAfterSelectionUserInfoKey = "pasteAfterSelection"
 
 		/// Posted after a clipping is selected from a shortcut-opened popover.

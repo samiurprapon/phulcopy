@@ -65,6 +65,7 @@ struct MainView: View {
     @Environment(TOTPStore.self) private var totpStore
     @EnvironmentObject private var updateService: UpdateService
     @Environment(\.themeAccent) private var accent
+    @Environment(\.hostWindow) private var hostWindow
     @AppStorage(AppConstants.UserDefaultsKeys.selectedMainTab) private var selectedTab: MainTab = .clipboard
     @State private var showingSettings = false
     @AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
@@ -84,6 +85,11 @@ struct MainView: View {
     // it's just a prefix cap over an already-lazy stack.
     @State private var visibleCount = AppConstants.Clipboard.loadChunkSize
     @State private var keyboardSelectionId: UUID?
+    // Bumped when the selection should be scrolled into view. Not tied to
+    // keyboardSelectionId: clicking a row must not move the list.
+    @State private var scrollRequest = 0
+    // Hosts are created at first show, so a new view starts out visible.
+    @State private var isHostVisible = true
     @State private var pasteAfterSelection = false
     // Controlled focus so the field never auto-grabs firstResponder when the
     // popover opens — it is focused only when the user clicks it.
@@ -127,10 +133,12 @@ struct MainView: View {
         // On the root, not homeView: it must keep tracking paste mode while
         // Settings is on screen.
         .onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
+            guard note.userInfo?[AppConstants.Notifications.hostWindowUserInfoKey] as? HostWindow == hostWindow else { return }
             // The hosting controller is cached/reused across open-close cycles,
             // so reset focus whenever the popover re-shows — keeps the field
             // strictly click-to-focus even after a focused close.
             if let visible = note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool, visible {
+                isHostVisible = true
                 searchFocused = false
                 let shouldPaste = note.userInfo?[AppConstants.Notifications.pasteAfterSelectionUserInfoKey] as? Bool ?? false
                 pasteAfterSelection = shouldPaste
@@ -138,9 +146,10 @@ struct MainView: View {
                     showingSettings = false
                     selectedTab = .clipboard
                 }
-                keyboardSelectionId = (shouldPaste ? filteredClipboardItems : keyboardItems).first?.id
+                selectAndReveal((shouldPaste ? filteredClipboardItems : keyboardItems).first?.id)
                 focusKeyboardNavigation()
             } else {
+                isHostVisible = false
                 // Leave Settings while hidden so the next shortcut open does
                 // not flash it.
                 if pasteAfterSelection { showingSettings = false }
@@ -169,7 +178,7 @@ struct MainView: View {
         .onChange(of: selectedTab) { _, _ in
             // Switching tabs unfocuses the search field; per-tab queries are preserved.
             searchFocused = false
-            keyboardSelectionId = keyboardItems.first?.id
+            selectAndReveal(keyboardItems.first?.id)
             if selectedTab.group == .history {
                 keyboardNavigationFocused = true
             }
@@ -267,7 +276,10 @@ struct MainView: View {
                 case .favorites:
                     favoritesTab
                 case .generate:
-                    PasswordGeneratorView(onCopied: { handleCopied(message: "Password Copied") })
+                    PasswordGeneratorView(
+                        isHostVisible: isHostVisible,
+                        onCopied: { handleCopied(message: "Password Copied") }
+                    )
                 case .authenticator:
                     TOTPView(
                         searchText: totpSearchText,
@@ -399,6 +411,11 @@ struct MainView: View {
         }
     }
 
+    private func selectAndReveal(_ id: UUID?) {
+        keyboardSelectionId = id
+        scrollRequest += 1
+    }
+
     private func moveKeyboardSelection(by offset: Int) {
         let items = keyboardItems
         guard !items.isEmpty else {
@@ -408,12 +425,12 @@ struct MainView: View {
 
         guard let keyboardSelectionId,
               let currentIndex = items.firstIndex(where: { $0.id == keyboardSelectionId }) else {
-            self.keyboardSelectionId = offset < 0 ? items.last?.id : items.first?.id
+            selectAndReveal(offset < 0 ? items.last?.id : items.first?.id)
             return
         }
 
         let nextIndex = (currentIndex + offset + items.count) % items.count
-        self.keyboardSelectionId = items[nextIndex].id
+        selectAndReveal(items[nextIndex].id)
     }
 
     private func activateKeyboardSelection() -> Bool {
@@ -574,10 +591,10 @@ struct MainView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
             }
-            .onChange(of: keyboardSelectionId) { _, itemId in
-                guard let itemId else { return }
+            .onChange(of: scrollRequest) {
+                guard let keyboardSelectionId else { return }
                 withAnimation(.easeOut(duration: 0.12)) {
-                    proxy.scrollTo(itemId, anchor: .center)
+                    proxy.scrollTo(keyboardSelectionId, anchor: .center)
                 }
             }
         }
