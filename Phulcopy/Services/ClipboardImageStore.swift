@@ -10,7 +10,8 @@
 
 import Foundation
 
-enum ClipboardImageStore {
+/// Called from the main thread and from background queues.
+nonisolated enum ClipboardImageStore {
 	/// Base directory for stored image payloads. Created on demand.
 	static func directory() -> URL? {
 		directoryURL(create: true)
@@ -45,6 +46,11 @@ enum ClipboardImageStore {
 		}
 	}
 
+	/// Location of a stored payload; the file may not exist.
+	static func url(fileName: String) -> URL? {
+		directoryURL(create: false)?.appendingPathComponent(fileName)
+	}
+
 	/// Reads stored image bytes, or nil if the file is missing/unreadable.
 	static func read(fileName: String) -> Data? {
 		guard let dir = directory() else { return nil }
@@ -76,17 +82,27 @@ enum ClipboardImageStore {
 		return total
 	}
 
-	/// Removes stored payloads that no clipboard/favorite item references anymore.
-	static func sweep(keepingReferenced referenced: Set<String>) {
+	/// Removes stored payloads that no clipboard/favorite item references
+	/// anymore. Files written at or after `cutoff` (when `referenced` was
+	/// captured) are kept: the snapshot cannot know about them.
+	static func sweep(keepingReferenced referenced: Set<String>, writtenBefore cutoff: Date) {
 		guard let dir = directory(),
 			let contents = try? FileManager.default.contentsOfDirectory(
 				at: dir,
-				includingPropertiesForKeys: nil
+				includingPropertiesForKeys: [.contentModificationDateKey]
 			)
 		else { return }
 
-		for url in contents where !referenced.contains(url.lastPathComponent) {
+		for url in contents where isOrphan(url, referenced: referenced, cutoff: cutoff) {
 			try? FileManager.default.removeItem(at: url)
 		}
+	}
+
+	/// A payload whose date cannot be read is never treated as an orphan.
+	static func isOrphan(_ url: URL, referenced: Set<String>, cutoff: Date) -> Bool {
+		guard !referenced.contains(url.lastPathComponent),
+			let written = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+		else { return false }
+		return written < cutoff
 	}
 }

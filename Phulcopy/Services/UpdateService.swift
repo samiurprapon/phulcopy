@@ -5,48 +5,42 @@
  Service for handling app updates from GitHub releases
 */
 
-import Foundation
-import SwiftUI
+import AppKit
+import Observation
 
-class UpdateService: ObservableObject {
-    // MARK: - Published Properties
+@Observable
+final class UpdateService {
+    // MARK: - State
 
-    @Published var isCheckingForUpdates = false
-    @Published var isDownloadingUpdate = false
-    @Published var latestRelease: GitHubRelease?
-    @Published var updateAvailable: Bool = false
-    @Published var downloadProgress: Double = 0.0
-    @Published var updateStatusMessage: String = ""
+    var isCheckingForUpdates = false
+    var isDownloadingUpdate = false
+    var latestRelease: GitHubRelease?
+    var updateAvailable: Bool = false
+    var downloadProgress: Double = 0.0
+    var updateStatusMessage: String = ""
 
     // MARK: - Public Methods
 
     /// Publishes `latestRelease`/`updateAvailable`; throws on network/API failure.
     func checkForUpdates() async throws {
-        await MainActor.run {
-            isCheckingForUpdates = true
-            updateStatusMessage = "Checking for updates..."
-        }
+        isCheckingForUpdates = true
+        updateStatusMessage = "Checking for updates..."
 
         do {
             let release = try await fetchLatestRelease()
-            let currentVersion = AppConstants.appVersion
 
-            await MainActor.run {
-                self.latestRelease = release
-                self.updateAvailable = release.isNewerThan(currentVersion)
-                self.isCheckingForUpdates = false
+            latestRelease = release
+            updateAvailable = release.isNewerThan(AppConstants.appVersion)
+            isCheckingForUpdates = false
 
-                if updateAvailable {
-                    updateStatusMessage = "Version \(release.version) is available!"
-                } else {
-                    updateStatusMessage = "You're using the latest version."
-                }
+            if updateAvailable {
+                updateStatusMessage = "Version \(release.version) is available!"
+            } else {
+                updateStatusMessage = "You're using the latest version."
             }
         } catch {
-            await MainActor.run {
-                self.isCheckingForUpdates = false
-                self.updateStatusMessage = "Failed to check for updates. Please check your internet connection."
-            }
+            isCheckingForUpdates = false
+            updateStatusMessage = "Failed to check for updates. Please check your internet connection."
             throw error
         }
     }
@@ -65,11 +59,9 @@ class UpdateService: ObservableObject {
                 throw UpdateError.noDMGAsset
             }
 
-            await MainActor.run {
-                isDownloadingUpdate = true
-                downloadProgress = 0.0
-                updateStatusMessage = "Downloading update..."
-            }
+            isDownloadingUpdate = true
+            downloadProgress = 0.0
+            updateStatusMessage = "Downloading update..."
 
             let tempDir = FileManager.default.temporaryDirectory
             let fileName = dmgUrl.lastPathComponent
@@ -77,22 +69,13 @@ class UpdateService: ObservableObject {
             try? FileManager.default.removeItem(at: destinationURL)
             try await downloadFile(from: dmgUrl, to: destinationURL)
 
-            await MainActor.run {
-                self.isDownloadingUpdate = false
-                self.downloadProgress = 1.0
-                self.updateStatusMessage = "Download complete!"
-            }
-
+            isDownloadingUpdate = false
+            downloadProgress = 1.0
             NSWorkspace.shared.open(destinationURL)
-
-            await MainActor.run {
-                self.updateStatusMessage = "DMG opened. Please drag the app to Applications."
-            }
+            updateStatusMessage = "DMG opened. Please drag the app to Applications."
         } catch {
-            await MainActor.run {
-                self.isDownloadingUpdate = false
-                self.updateStatusMessage = "Update failed: \(getUserFriendlyErrorMessage(for: error))"
-            }
+            isDownloadingUpdate = false
+            updateStatusMessage = "Update failed: \(getUserFriendlyErrorMessage(for: error))"
         }
     }
 
@@ -136,8 +119,9 @@ class UpdateService: ObservableObject {
         }
     }
 
-    /// Publishes `downloadProgress` in ~1% steps during the transfer.
-    private func downloadFile(from url: URL, to destinationURL: URL) async throws {
+    /// Publishes `downloadProgress` in ~1% steps during the transfer. Off the
+    /// main actor: the per-byte loop would otherwise run on it.
+    @concurrent private func downloadFile(from url: URL, to destinationURL: URL) async throws {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("\(AppConstants.appName)/\(AppConstants.appVersion)", forHTTPHeaderField: "User-Agent")
@@ -195,7 +179,7 @@ class UpdateService: ObservableObject {
     }
 
     /// Get user-friendly error message from system errors
-    private func getUserFriendlyErrorMessage(for error: Error) -> String {
+    private func getUserFriendlyErrorMessage(for error: any Error) -> String {
         let nsError = error as NSError
 
         if nsError.domain == NSURLErrorDomain {

@@ -7,7 +7,7 @@
 
 import Foundation
 
-enum Base32 {
+nonisolated enum Base32 {
 	private static let alphabet = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".utf8)
 
 	/// 0xFF marks bytes outside the alphabet.

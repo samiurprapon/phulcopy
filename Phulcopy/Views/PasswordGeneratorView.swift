@@ -8,6 +8,8 @@
 import SwiftUI
 
 struct PasswordGeneratorView: View {
+	/// False while the hosting window is hidden; auto-regenerate pauses then.
+	let isHostVisible: Bool
 	var onCopied: () -> Void
 
 	@Environment(ClipboardManager.self) private var clipboardManager
@@ -27,7 +29,6 @@ struct PasswordGeneratorView: View {
 	@State private var isMasked: Bool = false
 	@State private var autoRegenProgress: Double = 1.0
 	@State private var autoRegenToken: Int = 0
-	@State private var isPopoverVisible: Bool = true
 
 	private var currentOptions: PasswordOptions {
 		PasswordOptions(
@@ -55,15 +56,13 @@ struct PasswordGeneratorView: View {
 		}
 		.onAppear {
 			isMasked = passwordMaskedByDefault
-			isPopoverVisible = true
 			regenerate()
 		}
 		.onDisappear {
 			disarmAutoRegen()
 		}
-		.onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
-			isPopoverVisible = (note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool) ?? false
-			if isPopoverVisible {
+		.onChange(of: isHostVisible) { _, visible in
+			if visible {
 				armAutoRegen()
 			} else {
 				disarmAutoRegen()
@@ -105,25 +104,25 @@ struct PasswordGeneratorView: View {
 		VStack(alignment: .leading, spacing: 8) {
 			HStack(alignment: .center, spacing: 12) {
 				Text(displayedPassword.isEmpty ? "—" : displayedPassword)
-					.font(.system(.title3, design: .monospaced))
+					.appFont(.readout, design: .monospaced)
 					.lineLimit(1)
 					.minimumScaleFactor(0.5)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.textSelection(.enabled)
-					.foregroundColor(.primary)
+					.foregroundStyle(Color.primary)
 
 				Button {
 					isMasked.toggle()
 				} label: {
 					Image(systemName: isMasked ? "eye.slash" : "eye")
-						.font(.title3)
+						.appFont(.title3)
 				}
 				.buttonStyle(.borderless)
 				.help(isMasked ? "Reveal password" : "Hide password")
 
 				Button(action: copyPassword) {
 					Image(systemName: "doc.on.doc")
-						.font(.title3)
+						.appFont(.title3)
 				}
 				.buttonStyle(.borderedProminent)
 				.controlSize(.small)
@@ -144,7 +143,7 @@ struct PasswordGeneratorView: View {
 				Spacer()
 				Text("\(length)")
 					.monospacedDigit()
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 			Slider(
 				value: Binding(
@@ -180,8 +179,8 @@ struct PasswordGeneratorView: View {
 	private var emptyPoolHint: some View {
 		if poolIsEmpty {
 			Text("Select at least one character set")
-				.font(.caption)
-				.foregroundColor(Theme.warning)
+				.appFont(.caption)
+				.foregroundStyle(Theme.warning)
 		}
 	}
 
@@ -202,8 +201,8 @@ struct PasswordGeneratorView: View {
 					} icon: {
 						Image(systemName: "arrow.clockwise")
 					}
-					.font(.headline)
-					.foregroundColor(.white)
+					.appFont(.headline)
+					.foregroundStyle(.white)
 					.frame(maxWidth: .infinity)
 				}
 			}
@@ -226,13 +225,13 @@ struct PasswordGeneratorView: View {
 			ProgressView(value: min(bits, 100.0), total: 100.0)
 				.tint(strength.color)
 			Text("\(Int(bits.rounded())) bits")
-				.font(.caption)
+				.appFont(.caption)
 				.monospacedDigit()
-				.foregroundColor(.secondary)
+				.foregroundStyle(Color.secondary)
 			Text(strength.label)
-				.font(.caption)
+				.appFont(.caption)
 				.fontWeight(.semibold)
-				.foregroundColor(strength.color)
+				.foregroundStyle(strength.color)
 		}
 	}
 
@@ -257,7 +256,7 @@ struct PasswordGeneratorView: View {
 	/// animates it down to empty over the interval, and schedules a regenerate
 	/// when it reaches zero. Stale cycles self-invalidate via `autoRegenToken`.
 	private func armAutoRegen() {
-		guard autoRegenerateEnabled, !poolIsEmpty, isPopoverVisible else { return }
+		guard autoRegenerateEnabled, !poolIsEmpty, isHostVisible else { return }
 
 		autoRegenProgress = 1.0
 		let interval = autoRegenerateInterval

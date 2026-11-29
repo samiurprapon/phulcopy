@@ -8,7 +8,7 @@
 import Foundation
 import Security
 
-enum PasswordGeneratorService {
+nonisolated enum PasswordGeneratorService {
 	/// Generates a password using `SecRandomCopyBytes` with rejection sampling
 	/// to eliminate modulo bias. Returns an empty string if the pool is empty.
 	static func generate(options: PasswordOptions) -> String {

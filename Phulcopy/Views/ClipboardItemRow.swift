@@ -12,7 +12,10 @@ struct ClipboardItemRow: View {
     let item: ClipboardItem
     let index: Int
     let isActive: Bool
-
+    let pasteAfterCopy: Bool
+    /// Moves the shared selection to this row so a click visibly selects it
+    /// (single selection source, same as keyboard navigation).
+    let onSelect: () -> Void
     @Environment(ClipboardManager.self) private var clipboardManager
     // Read directly so toggling re-renders rows even past `.equatable()`
     // (DynamicProperty changes invalidate the row's own view node).
@@ -21,7 +24,16 @@ struct ClipboardItemRow: View {
     @Environment(\.themeAccent) private var accent
 
     var body: some View {
-        Button(action: { clipboardManager.copyToClipboard(item) }) {
+        Button(action: {
+            onSelect()
+            clipboardManager.copyToClipboard(item)
+            if pasteAfterCopy {
+                NotificationCenter.default.post(
+                    name: AppConstants.Notifications.pasteToPreviousApplication,
+                    object: nil
+                )
+            }
+        }) {
             HStack(alignment: .top, spacing: 12) {
                 RoundedRectangle(cornerRadius: 2)
                     .fill(isActive ? accent : Color.clear)
@@ -29,9 +41,9 @@ struct ClipboardItemRow: View {
                     .frame(maxHeight: .infinity)
 
                 Text("\(index + 1)")
-                    .font(.caption)
+                    .appFont(.caption)
                     .fontWeight(.medium)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(Color.secondary)
                     .frame(width: 20, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -54,9 +66,9 @@ struct ClipboardItemRow: View {
                             .clipShape(RoundedRectangle(cornerRadius: 4))
 
                             Text(item.displayContent)
-                                .font(.system(size: 13))
+                                .appFont(.body)
                                 .lineLimit(2)
-                                .foregroundColor(.primary)
+                                .foregroundStyle(Color.primary)
                         }
                     } else if let filePaths = item.filePaths {
                         HStack(spacing: 8) {
@@ -64,14 +76,14 @@ struct ClipboardItemRow: View {
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text((filePaths[0] as NSString).lastPathComponent)
-                                    .font(.system(size: 13))
+                                    .appFont(.body)
                                     .lineLimit(1)
-                                    .foregroundColor(.primary)
+                                    .foregroundStyle(Color.primary)
 
                                 if filePaths.count > 1 {
                                     Text("\(filePaths.count) files")
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
+                                        .appFont(.meta)
+                                        .foregroundStyle(Color.secondary)
                                 }
                             }
                         }
@@ -82,14 +94,14 @@ struct ClipboardItemRow: View {
                                 ? item.content.trimmingCharacters(in: .whitespacesAndNewlines)
                                 : item.displayContent
                         )
-                        .font(.system(size: 13))
+                        .appFont(.body)
                         .lineLimit(showFullContent ? nil : 3)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(Color.primary)
                     }
 
                     Text(item.timeAgo)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                        .appFont(.meta)
+                        .foregroundStyle(Color.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -98,8 +110,8 @@ struct ClipboardItemRow: View {
                         Image(
                             systemName: item.isFavorite ? "star.fill" : "star"
                         )
-                        .font(.system(size: 14))
-                        .foregroundColor(item.isFavorite ? Theme.favorite : .secondary)
+                        .appFont(.iconButton)
+                        .foregroundStyle(item.isFavorite ? Theme.favorite : .secondary)
                     }
                     .buttonStyle(.borderless)
                     .opacity(isHovered || item.isFavorite ? 1.0 : 0.3)
@@ -107,8 +119,8 @@ struct ClipboardItemRow: View {
 
                     Button(action: { clipboardManager.deleteItem(item) }) {
                         Image(systemName: "trash")
-                            .font(.system(size: 14))
-                            .foregroundColor(Theme.danger)
+                            .appFont(.iconButton)
+                            .foregroundStyle(Theme.danger)
                     }
                     .buttonStyle(.borderless)
                     .opacity(isHovered ? 1.0 : 0.3)
@@ -136,7 +148,10 @@ struct ClipboardItemRow: View {
 /// Unchanged rows return `true` so SwiftUI skips re-evaluating their body.
 extension ClipboardItemRow: Equatable {
     static func == (lhs: ClipboardItemRow, rhs: ClipboardItemRow) -> Bool {
-        lhs.item == rhs.item && lhs.index == rhs.index && lhs.isActive == rhs.isActive
+        lhs.item == rhs.item
+            && lhs.index == rhs.index
+            && lhs.isActive == rhs.isActive
+            && lhs.pasteAfterCopy == rhs.pasteAfterCopy
     }
 }
 

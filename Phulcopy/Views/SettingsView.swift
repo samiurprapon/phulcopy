@@ -65,7 +65,7 @@ private enum SettingsSection: CaseIterable {
 
 struct SettingsView: View {
 	@Binding var showingSettings: Bool
-	@EnvironmentObject var updateService: UpdateService
+	@Environment(UpdateService.self) private var updateService
 	@Environment(ClipboardManager.self) private var clipboardManager
 	@Environment(\.themeAccent) private var accent
 	@AppStorage(AppConstants.UserDefaultsKeys.appearanceMode) private var appearanceMode: AppearanceMode = .system
@@ -75,8 +75,7 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.maxStorageMB) private var maxStorageMB: Int = AppConstants.Storage.defaultMaxStorageMB
-	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
-	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = AppConstants.Update.defaultAutoCheckUpdates
 	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.showFullClipboardContent) private var showFullContent: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
@@ -84,6 +83,20 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutEnabled) private var globalShortcutEnabled: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutKeyCode) private var shortcutKeyCode: Int = GlobalShortcutManager.defaultKeyCode
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutModifiers) private var shortcutModifiers: Int = GlobalShortcutManager.defaultModifiers
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutLabel) private var shortcutLabel: String = GlobalShortcutManager.defaultLabel
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+	@AppStorage(AppConstants.UserDefaultsKeys.fontFamily) private var fontFamily: String = AppConstants.UI.systemFontFamily
+	@AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
+	@AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
+	@State private var launchAtLogin = false
+	@State private var launchAtLoginNeedsApproval = false
+	@State private var launchAtLoginError: String?
+	@State private var shortcutConflict = false
+	@State private var availableFontFamilies: [String] = []
 
 	@State private var selectedSection: SettingsSection = .general
 	@State private var showUpdateAlert = false
@@ -117,8 +130,19 @@ struct SettingsView: View {
 		}
 		.background(Theme.contentBackground)
 		.onAppear {
+			if availableFontFamilies.isEmpty {
+				availableFontFamilies = AppFont.availableFamilies()
+			}
+			shortcutConflict = GlobalShortcutManager.isReservedBySystem(
+				keyCode: shortcutKeyCode, modifiers: shortcutModifiers
+			)
+			refreshLaunchAtLogin()
 			clampDisplayToRemember()
 			refreshStorageUsage()
+		}
+		// Catches a change made in System Settings while this pane was open.
+		.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+			refreshLaunchAtLogin()
 		}
 		.onChange(of: rememberClippings) {
 			clampDisplayToRemember()
@@ -139,6 +163,27 @@ struct SettingsView: View {
 
 	private func refreshStorageUsage() {
 		breakdown = clipboardManager.storageBreakdown()
+	}
+
+	private func refreshLaunchAtLogin() {
+		launchAtLogin = LaunchAtLogin.isRegistered
+		launchAtLoginNeedsApproval = LaunchAtLogin.needsApproval
+	}
+
+	/// Re-reads the state afterwards, so a refused change snaps back.
+	private var launchAtLoginBinding: Binding<Bool> {
+		Binding(
+			get: { launchAtLogin },
+			set: { enabled in
+				do {
+					try LaunchAtLogin.setRegistered(enabled)
+					launchAtLoginError = nil
+				} catch {
+					launchAtLoginError = error.localizedDescription
+				}
+				refreshLaunchAtLogin()
+			}
+		)
 	}
 
 	/// Keeps Remember ≥ Display: storage is trimmed to Remember, so a Display
@@ -257,6 +302,81 @@ struct SettingsView: View {
 						Toggle("", isOn: $privateMode)
 							.toggleStyle(.switch)
 				)
+		}
+
+			settingsGroup("Shortcut") {
+				shortcutCard
+
+				if globalShortcutEnabled && shortcutConflict {
+					Label("Unavailable or reserved by macOS. Pick a different shortcut.", systemImage: "exclamationmark.triangle.fill")
+						.font(.footnote)
+						.foregroundStyle(Theme.warning)
+						.padding(.horizontal, 12)
+				}
+			}
+
+			settingsGroup("Window & Text") {
+				settingRow(
+					title: "Width",
+					subtitle: "Window width for the popover and shortcut window",
+					content:
+						Stepper(value: $popoverWidth, in: AppConstants.UI.minPopoverWidth...AppConstants.UI.maxPopoverWidth, step: 10) {
+							Text("\(popoverWidth) pt")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+				)
+
+				settingRow(
+					title: "Height",
+					subtitle: "Window height for the popover and shortcut window",
+					content:
+						Stepper(value: $popoverHeight, in: AppConstants.UI.minPopoverHeight...AppConstants.UI.maxPopoverHeight, step: 10) {
+							Text("\(popoverHeight) pt")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+				)
+
+				settingRow(
+					title: "Font Family",
+					subtitle: "Typeface for list and search text; codes stay monospaced",
+					content:
+						Picker("Font", selection: $fontFamily) {
+							Text(AppConstants.UI.systemFontFamily).tag(AppConstants.UI.systemFontFamily)
+							ForEach(availableFontFamilies, id: \.self) { Text($0).tag($0) }
+						}
+						.pickerStyle(.menu)
+						.labelsHidden()
+				)
+
+				settingRow(
+					title: "Auto-Scale Text",
+					subtitle: "Size text to match the window size",
+					content:
+						Toggle("", isOn: $autoScaleFont)
+							.toggleStyle(.switch)
+				)
+
+				settingRow(
+					title: "Font Size",
+					subtitle: autoScaleFont ? "Disable auto-scale to set manually" : "Base size for list and search text",
+					content:
+						Stepper(value: $fontSize, in: AppConstants.UI.minFontSize...AppConstants.UI.maxFontSize, step: 1) {
+							Text("\(fontSize) pt")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+						.disabled(autoScaleFont)
+				)
+
+				Button(action: resetAppearance) {
+					Label("Reset to Defaults", systemImage: "arrow.counterclockwise")
+						.font(.callout)
+				}
+				.buttonStyle(.borderless)
+				.padding(.leading, 12)
+				.help("Reset window size and text settings")
 			}
 
 			settingsGroup("System") {
@@ -264,9 +384,22 @@ struct SettingsView: View {
 					title: "Launch at Login",
 					subtitle: "Start Phulcopy automatically when you log in",
 					content:
-						Toggle("", isOn: $startAtStartup)
+						Toggle("", isOn: launchAtLoginBinding)
 							.toggleStyle(.switch)
 				)
+
+				if launchAtLoginNeedsApproval {
+					Button("Allow Phulcopy in System Settings…", action: LaunchAtLogin.openSystemSettings)
+						.buttonStyle(.link)
+						.font(.footnote)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.padding(.horizontal, 12)
+				} else if let launchAtLoginError {
+					Label(launchAtLoginError, systemImage: "exclamationmark.triangle.fill")
+						.font(.footnote)
+						.foregroundStyle(Theme.warning)
+						.padding(.horizontal, 12)
+				}
 			}
 
 			settingsGroup("Copy Feedback") {
@@ -338,10 +471,10 @@ struct SettingsView: View {
 				VStack(alignment: .leading, spacing: 2) {
 					Text("Usage")
 						.font(.body)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 					Text("Space used by clipboard history, favorites and images")
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 
 				Spacer()
@@ -350,12 +483,12 @@ struct SettingsView: View {
 					Text(usedPercentText)
 						.font(.body.weight(.semibold))
 						.monospacedDigit()
-						.foregroundColor(usageTint)
+						.foregroundStyle(usageTint)
 						.contentTransition(.numericText())
 					Text("\(ByteCountFormatter.string(fromByteCount: breakdown.usedBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: storageCapBytes, countStyle: .file))")
 						.font(.caption)
 						.monospacedDigit()
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 				.animation(.easeInOut(duration: 0.25), value: breakdown)
 			}
@@ -368,10 +501,10 @@ struct SettingsView: View {
 				VStack(alignment: .leading, spacing: 2) {
 					Text("Storage Limit")
 						.font(.body)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 					Text("Maximum space used by clipboard history, favorites and images")
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 
 				Spacer()
@@ -434,18 +567,22 @@ struct SettingsView: View {
 			settingsGroup("Automatic Updates") {
 				settingRow(
 					title: "Check on Startup",
-					subtitle: "Check for updates automatically when Phulcopy launches",
+					subtitle: AppConstants.Update.isLaunchCheckAvailable
+						? "Check for updates automatically when Phulcopy launches"
+						: "Not available yet. Use Check for Updates below",
 					content:
-						Toggle("", isOn: $autoCheckUpdates)
+						Toggle("", isOn: AppConstants.Update.isLaunchCheckAvailable ? $autoCheckUpdates : .constant(false))
 							.toggleStyle(.switch)
 				)
+				.disabled(!AppConstants.Update.isLaunchCheckAvailable)
+				.opacity(AppConstants.Update.isLaunchCheckAvailable ? 1 : 0.5)
 			}
 
 			settingsGroup("Check for Updates") {
 				VStack(alignment: .leading, spacing: 12) {
 					Text("Current Version: \(AppConstants.appVersion)")
 						.font(.subheadline)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 
 					Button(action: checkForUpdates) {
 						HStack {
@@ -466,14 +603,14 @@ struct SettingsView: View {
 					if !updateService.updateStatusMessage.isEmpty {
 						Text(updateService.updateStatusMessage)
 							.font(.caption)
-							.foregroundColor(updateService.updateAvailable ? .green : .secondary)
+							.foregroundStyle(updateService.updateAvailable ? Color.green : Color.secondary)
 					}
 
 					if updateService.isDownloadingUpdate {
 						VStack(spacing: 8) {
 							Text("Downloading: \(Int(updateService.downloadProgress * 100))%")
 								.font(.caption)
-								.foregroundColor(.secondary)
+								.foregroundStyle(Color.secondary)
 
 							ProgressView(value: updateService.downloadProgress)
 								.progressViewStyle(.linear)
@@ -517,21 +654,21 @@ struct SettingsView: View {
 					Text(AppConstants.appName)
 						.font(.largeTitle)
 						.fontWeight(.bold)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 
 					Text(AppConstants.appTagline)
 						.font(.body)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 						.fixedSize(horizontal: false, vertical: true)
 
                     Text("Version \(AppConstants.appVersion)")
                         .font(.subheadline)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(Color.primary)
                         .padding(.top, 4)
 
 					Text("© \(String(Calendar.current.component(.year, from: Date()))) \(AppConstants.authorName)")
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 						.padding(.top, 1)
 				}
 			}
@@ -570,7 +707,7 @@ struct SettingsView: View {
 					.font(.body)
 				Text("\(accentTheme.title) — used for highlights, buttons and selection")
 					.font(.footnote)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 
 			HStack(spacing: 12) {
@@ -586,7 +723,7 @@ struct SettingsView: View {
 							if accentTheme == theme {
 								Image(systemName: "checkmark")
 									.font(.system(size: 10, weight: .bold))
-									.foregroundColor(.white)
+									.foregroundStyle(.white)
 							}
 						}
 						.padding(3)
@@ -607,12 +744,74 @@ struct SettingsView: View {
 		.themedCard()
 	}
 
-	/// Captioned stack of setting cards, used for every pane's sub-sections.
+	/// Merged card: toggle + subtitle up top, recorder + reset beneath — the
+	/// same card visual as settingRow, built inline because its content is a
+	/// stack rather than a title-left/content-right split.
+	private var shortcutCard: some View {
+		VStack(alignment: .leading, spacing: 12) {
+			HStack(alignment: .center, spacing: 16) {
+				VStack(alignment: .leading, spacing: 2) {
+					Text("Enable Global Shortcut")
+						.font(.body)
+						.foregroundStyle(Color.primary)
+					Text("Open the Phulcopy window anywhere with \(shortcutLabel)")
+						.font(.footnote)
+						.foregroundStyle(Color.secondary)
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+
+				Toggle("", isOn: $globalShortcutEnabled)
+					.toggleStyle(.switch)
+			}
+
+			HStack(spacing: 8) {
+				ShortcutRecorderField(label: shortcutLabel) { keyCode, modifiers, label in
+					shortcutConflict = false
+					shortcutKeyCode = keyCode
+					shortcutModifiers = modifiers
+					shortcutLabel = label
+				}
+
+				Button {
+					shortcutConflict = false
+					shortcutKeyCode = GlobalShortcutManager.defaultKeyCode
+					shortcutModifiers = GlobalShortcutManager.defaultModifiers
+					shortcutLabel = GlobalShortcutManager.defaultLabel
+				} label: {
+					HStack(spacing: 4) {
+						Image(systemName: "arrow.counterclockwise")
+						Text("Reset")
+					}
+					.font(.callout)
+				}
+				.buttonStyle(.borderless)
+				.help("Reset to \(GlobalShortcutManager.defaultLabel)")
+
+				Spacer()
+			}
+			.disabled(!globalShortcutEnabled)
+		}
+		.padding(.vertical, 8)
+		.padding(.horizontal, 12)
+		.themedCard()
+		.onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.globalShortcutConflict)) { _ in
+			shortcutConflict = true
+		}
+	}
+
+	private func resetAppearance() {
+		popoverWidth = AppConstants.UI.defaultPopoverWidth
+		popoverHeight = AppConstants.UI.defaultPopoverHeight
+		fontFamily = AppConstants.UI.systemFontFamily
+		fontSize = AppConstants.UI.defaultFontSize
+		autoScaleFont = false
+	}
+
 	private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
 		VStack(alignment: .leading, spacing: 8) {
 			Text(title)
 				.font(.subheadline.weight(.semibold))
-				.foregroundColor(.secondary)
+				.foregroundStyle(Color.secondary)
 			VStack(spacing: 8) {
 				content()
 			}
@@ -625,10 +824,10 @@ struct SettingsView: View {
 			VStack(alignment: .leading, spacing: 2) {
 				Text(title)
 					.font(.body)
-					.foregroundColor(.primary)
+					.foregroundStyle(Color.primary)
 				Text(subtitle)
 					.font(.footnote)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 
@@ -644,16 +843,16 @@ struct SettingsView: View {
 		Button(action: { openURL(url) }) {
 			HStack(spacing: 12) {
 				Image(systemName: icon)
-					.foregroundColor(accent)
+					.foregroundStyle(accent)
 					.frame(width: 20, height: 20)
 
 				VStack(alignment: .leading, spacing: 2) {
 					Text(title)
 						.font(.body)
-						.foregroundColor(.primary)
+						.foregroundStyle(Color.primary)
 					Text(subtitle)
 						.font(.footnote)
-						.foregroundColor(.secondary)
+						.foregroundStyle(Color.secondary)
 				}
 
 				Spacer()
@@ -763,7 +962,7 @@ private struct StorageBreakdownBar: View {
 				let excess = ByteCountFormatter.string(fromByteCount: breakdown.usedBytes - capBytes, countStyle: .file)
 				Label("Favorites keep usage \(excess) past the limit. Un-favorite items to free space.", systemImage: "exclamationmark.triangle.fill")
 					.font(.caption)
-					.foregroundColor(Theme.warning)
+					.foregroundStyle(Theme.warning)
 					.transition(.opacity.combined(with: .move(edge: .top)))
 			}
 		}
@@ -782,9 +981,9 @@ private struct StorageBreakdownBar: View {
 				.frame(width: 8, height: 8)
 			VStack(alignment: .leading, spacing: 1) {
 				Text(label)
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 				Text("\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) · \(count)")
-					.foregroundColor(.secondary)
+					.foregroundStyle(Color.secondary)
 			}
 		}
 		.font(.caption2)

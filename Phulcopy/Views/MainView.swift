@@ -60,10 +60,27 @@ enum MainTab: String, CaseIterable {
     }
 }
 
+/// Everything a clipping search depends on. Item contents never change, so ids
+/// are enough.
+private struct SearchKey: Equatable {
+    let tab: MainTab
+    let query: String
+    let itemIds: [UUID]
+}
+
+/// Ids, not items: favorite state and deletions come from the live list even
+/// when the results are a moment old.
+private struct SearchMatches {
+    let key: SearchKey
+    let ids: [UUID]
+}
+
 struct MainView: View {
     @Environment(ClipboardManager.self) private var clipboardManager
     @Environment(TOTPStore.self) private var totpStore
+    @Environment(UpdateService.self) private var updateService
     @Environment(\.themeAccent) private var accent
+    @Environment(\.hostWindow) private var hostWindow
     @AppStorage(AppConstants.UserDefaultsKeys.selectedMainTab) private var selectedTab: MainTab = .clipboard
     @State private var showingSettings = false
     @AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
@@ -77,15 +94,39 @@ struct MainView: View {
     @State private var clipboardSearchText: String = ""
     @State private var favoritesSearchText: String = ""
     @State private var totpSearchText: String = ""
+    // Latest finished search per tab, shown until the next one finishes.
+    @State private var searchMatches: [MainTab: SearchMatches] = [:]
+    // The list was reset to its top while a search was still running.
+    @State private var selectFirstWhenSearchLands = false
     @State private var showingTOTPAddForm = false
     // Rows rendered so far; grows by loadChunkSize as the sentinel row
     // (bottom of the LazyVStack) scrolls into view. Never shrinks —
     // it's just a prefix cap over an already-lazy stack.
     @State private var visibleCount = AppConstants.Clipboard.loadChunkSize
+    @State private var keyboardSelectionId: UUID?
+    // Bumped when the selection should be scrolled into view. Not tied to
+    // keyboardSelectionId: clicking a row must not move the list.
+    @State private var scrollRequest = 0
+    // Hosts are created at first show, so a new view starts out visible.
+    @State private var isHostVisible = true
+    @State private var pasteAfterSelection = false
     // Controlled focus so the field never auto-grabs firstResponder when the
     // popover opens — it is focused only when the user clicks it.
     // (FocusState takes no initial value; Bool defaults to unfocused.)
     @FocusState private var searchFocused: Bool
+    @FocusState private var keyboardNavigationFocused: Bool
+    // Window + font customization (Settings > General). The frame fills the
+    // popover's content box / shortcut window; clamped at read time to defend
+    // against persisted out-of-range values.
+    @AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+    @AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+
+    private var clampedFrame: CGSize {
+        CGSize(
+            width: min(max(popoverWidth, AppConstants.UI.minPopoverWidth), AppConstants.UI.maxPopoverWidth),
+            height: min(max(popoverHeight, AppConstants.UI.minPopoverHeight), AppConstants.UI.maxPopoverHeight)
+        )
+    }
 
     var body: some View {
         ZStack {
@@ -107,6 +148,41 @@ struct MainView: View {
         }
         // Drives both the gear (open) and SettingsView's back button (close).
         .animation(.easeInOut(duration: 0.2), value: showingSettings)
+        .frame(width: clampedFrame.width, height: clampedFrame.height)
+        // On the root, not homeView: it must keep tracking paste mode while
+        // Settings is on screen.
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
+            guard note.userInfo?[AppConstants.Notifications.hostWindowUserInfoKey] as? HostWindow == hostWindow else { return }
+            // The hosting controller is cached/reused across open-close cycles,
+            // so reset focus whenever the popover re-shows — keeps the field
+            // strictly click-to-focus even after a focused close.
+            if let visible = note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool, visible {
+                isHostVisible = true
+                searchFocused = false
+                let shouldPaste = note.userInfo?[AppConstants.Notifications.pasteAfterSelectionUserInfoKey] as? Bool ?? false
+                pasteAfterSelection = shouldPaste
+                if shouldPaste {
+                    showingSettings = false
+                    selectedTab = .clipboard
+                }
+                selectFirst(in: shouldPaste ? .clipboard : selectedTab)
+                focusKeyboardNavigation()
+            } else {
+                isHostVisible = false
+                // Leave Settings while hidden so the next shortcut open does
+                // not flash it.
+                if pasteAfterSelection { showingSettings = false }
+                pasteAfterSelection = false
+                keyboardNavigationFocused = false
+            }
+        }
+    }
+
+    /// Deferred one run loop: the target view may still be mounting.
+    private func focusKeyboardNavigation() {
+        DispatchQueue.main.async {
+            keyboardNavigationFocused = pasteAfterSelection || selectedTab.group == .history
+        }
     }
 
     // MARK: - Layout
@@ -121,14 +197,35 @@ struct MainView: View {
         .onChange(of: selectedTab) { _, _ in
             // Switching tabs unfocuses the search field; per-tab queries are preserved.
             searchFocused = false
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
-            // The hosting controller is cached/reused across open-close cycles,
-            // so reset focus whenever the popover re-shows — keeps the field
-            // strictly click-to-focus even after a focused close.
-            if let visible = note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool, visible {
-                searchFocused = false
+            selectFirst(in: selectedTab)
+            if selectedTab.group == .history {
+                keyboardNavigationFocused = true
             }
+        }
+        // Restores arrow-key navigation when returning from Settings.
+        .onAppear { focusKeyboardNavigation() }
+        // A changed key cancels the running search and starts over.
+        .task(id: searchKey(for: selectedTab)) { await updateSearchMatches() }
+        .focusable()
+        .focused($keyboardNavigationFocused)
+        .focusEffectDisabled()
+        .onKeyPress(.upArrow) {
+            moveKeyboardSelection(by: -1)
+            return keyboardItems.isEmpty ? .ignored : .handled
+        }
+        .onKeyPress(.downArrow) {
+            moveKeyboardSelection(by: 1)
+            return keyboardItems.isEmpty ? .ignored : .handled
+        }
+        .onKeyPress(.return) {
+            activateKeyboardSelection() ? .handled : .ignored
+        }
+        .onKeyPress(.escape) {
+            NotificationCenter.default.post(
+                name: AppConstants.Notifications.dismissPopover,
+                object: nil
+            )
+            return .handled
         }
     }
 
@@ -153,6 +250,16 @@ struct MainView: View {
         } bottom: {
             SidebarButton(systemImage: "gear", title: "Preferences") {
                 showingSettings = true
+            }
+            .overlay(alignment: .topTrailing) {
+                if updateService.updateAvailable {
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 7, height: 7)
+                        .padding(5)
+                        .allowsHitTesting(false)
+                        .accessibilityLabel("Update available")
+                }
             }
             SidebarButton(systemImage: "power", title: "Quit Phulcopy") {
                 NSApplication.shared.terminate(nil)
@@ -190,7 +297,10 @@ struct MainView: View {
                 case .favorites:
                     favoritesTab
                 case .generate:
-                    PasswordGeneratorView(onCopied: { handleCopied(message: "Password Copied") })
+                    PasswordGeneratorView(
+                        isHostVisible: isHostVisible,
+                        onCopied: { handleCopied(message: "Password Copied") }
+                    )
                 case .authenticator:
                     TOTPView(
                         searchText: totpSearchText,
@@ -219,13 +329,13 @@ struct MainView: View {
                 // capture state is impossible to miss.
                 HStack(spacing: 4) {
                     Image(systemName: privateMode ? "eye.slash.fill" : "eye")
-                        .font(.system(size: privateMode ? 11 : 15))
+                        .appFont(.iconButton)
                     if privateMode {
                         Text("Private")
-                            .font(.caption.weight(.semibold))
+                            .appFont(.meta).fontWeight(.semibold)
                     }
                 }
-                .foregroundColor(privateMode ? Theme.warning : .secondary)
+                .foregroundStyle(privateMode ? Theme.warning : .secondary)
                 .padding(.horizontal, privateMode ? 8 : 0)
                 .padding(.vertical, privateMode ? 3 : 0)
                 .background(Capsule().fill(privateMode ? Theme.warning.opacity(0.15) : .clear))
@@ -301,27 +411,109 @@ struct MainView: View {
         )
     }
 
-    /// Clipboard items after fuzzy filtering. Cap applied AFTER filtering so the
-    /// search sees every stored item, not just the first `displayClippings`.
-    /// The visible-count chunk keeps first render cheap; it grows on scroll.
-    private var filteredClipboardItems: [ClipboardItem] {
-        fuzzyFilter(clipboardManager.clipboardItems, query: clipboardSearchText, limit: min(displayClippings, visibleCount))
+    /// Every stored item of a clipping tab, newest first.
+    private func sourceItems(for tab: MainTab) -> [ClipboardItem] {
+        switch tab {
+        case .clipboard: clipboardManager.clipboardItems
+        case .favorites: clipboardManager.favoriteItems
+        default: []
+        }
     }
 
-    /// Favorite items after fuzzy filtering, chunked on scroll like the
-    /// clipboard list (no upper cap — `Int.max` sentinel cap).
-    private var filteredFavoriteItems: [ClipboardItem] {
-        fuzzyFilter(clipboardManager.favoriteItems, query: favoritesSearchText, limit: visibleCount)
+    /// nil when the tab lists no clippings or its query is blank.
+    private func searchKey(for tab: MainTab) -> SearchKey? {
+        guard tab.group == .history else { return nil }
+        let query = (tab == .favorites ? favoritesSearchText : clipboardSearchText)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        return SearchKey(tab: tab, query: query, itemIds: sourceItems(for: tab).map(\.id))
+    }
+
+    private func isSearchPending(in tab: MainTab) -> Bool {
+        guard let key = searchKey(for: tab) else { return false }
+        return searchMatches[tab]?.key != key
+    }
+
+    /// Rows of a tab. Caps apply AFTER filtering so the search sees every stored
+    /// item, not just the first `displayClippings` (favorites have no such cap).
+    /// The visible-count chunk keeps first render cheap; it grows on scroll.
+    private func visibleItems(in tab: MainTab) -> [ClipboardItem] {
+        let items = sourceItems(for: tab)
+        let limit = tab == .clipboard ? min(displayClippings, visibleCount) : visibleCount
+        guard searchKey(for: tab) != nil, let matches = searchMatches[tab] else {
+            return Array(items.prefix(limit))
+        }
+        let itemsById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return Array(matches.ids.lazy.compactMap { itemsById[$0] }.prefix(limit))
+    }
+
+    private var keyboardItems: [ClipboardItem] { visibleItems(in: selectedTab) }
+
+    private func updateSearchMatches() async {
+        let tab = selectedTab
+        guard let key = searchKey(for: tab) else {
+            if searchMatches[tab] != nil { searchMatches[tab] = nil }
+            return
+        }
+        guard searchMatches[tab]?.key != key,
+              let ids = await fuzzyMatchIds(sourceItems(for: tab), query: key.query),
+              !Task.isCancelled else { return }
+        searchMatches[tab] = SearchMatches(key: key, ids: ids)
+        if selectFirstWhenSearchLands {
+            selectFirst(in: tab)
+        }
+    }
+
+    private func selectFirst(in tab: MainTab) {
+        selectAndReveal(visibleItems(in: tab).first?.id)
+        selectFirstWhenSearchLands = isSearchPending(in: tab)
+    }
+
+    private func selectAndReveal(_ id: UUID?) {
+        selectFirstWhenSearchLands = false
+        keyboardSelectionId = id
+        scrollRequest += 1
+    }
+
+    private func moveKeyboardSelection(by offset: Int) {
+        let items = keyboardItems
+        guard !items.isEmpty else {
+            keyboardSelectionId = nil
+            return
+        }
+
+        guard let keyboardSelectionId,
+              let currentIndex = items.firstIndex(where: { $0.id == keyboardSelectionId }) else {
+            selectAndReveal(offset < 0 ? items.last?.id : items.first?.id)
+            return
+        }
+
+        let nextIndex = (currentIndex + offset + items.count) % items.count
+        selectAndReveal(items[nextIndex].id)
+    }
+
+    private func activateKeyboardSelection() -> Bool {
+        guard let keyboardSelectionId,
+              let item = keyboardItems.first(where: { $0.id == keyboardSelectionId }) else { return false }
+
+        clipboardManager.copyToClipboard(item)
+        if pasteAfterSelection {
+            NotificationCenter.default.post(
+                name: AppConstants.Notifications.pasteToPreviousApplication,
+                object: nil
+            )
+        }
+        return true
     }
 
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
-                .foregroundColor(.secondary)
+                .appFont(.body)
+                .foregroundStyle(Color.secondary)
             TextField(selectedTab.searchPrompt, text: activeSearchBinding)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .appFont(.body)
                 .autocorrectionDisabled()
                 .focused($searchFocused)
                 .focusEffectDisabled()
@@ -330,8 +522,8 @@ struct MainView: View {
                     activeSearchBinding.wrappedValue = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
-                        .foregroundColor(.secondary)
+                        .appFont(.body)
+                        .foregroundStyle(Color.secondary)
                         .frame(minWidth: 22, minHeight: 22)
                 }
                 .buttonStyle(.borderless)
@@ -360,15 +552,15 @@ struct MainView: View {
         let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
-                .font(.largeTitle)
-                .foregroundColor(.secondary)
+                .appFont(.largeTitle)
+                .foregroundStyle(Color.secondary)
             Text("No matches for \"\(term)\"")
-                .font(.headline)
-                .foregroundColor(.secondary)
+                .appFont(.headline)
+                .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
             Text("Try a different search term")
-                .font(.subheadline)
-                .foregroundColor(.primary)
+                .appFont(.subheadline)
+                .foregroundStyle(Color.primary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(40)
@@ -379,7 +571,8 @@ struct MainView: View {
     private var clipboardTab: some View {
         itemTab(
             source: clipboardManager.clipboardItems,
-            filtered: filteredClipboardItems,
+            filtered: visibleItems(in: .clipboard),
+            isSearchPending: isSearchPending(in: .clipboard),
             cap: displayClippings,
             emptyIcon: "clipboard",
             emptyTitle: "No clipboard items yet",
@@ -390,7 +583,8 @@ struct MainView: View {
     private var favoritesTab: some View {
         itemTab(
             source: clipboardManager.favoriteItems,
-            filtered: filteredFavoriteItems,
+            filtered: visibleItems(in: .favorites),
+            isSearchPending: isSearchPending(in: .favorites),
             cap: .max,
             emptyIcon: "star",
             emptyTitle: "No favorites yet",
@@ -405,55 +599,66 @@ struct MainView: View {
     private func itemTab(
         source: [ClipboardItem],
         filtered: [ClipboardItem],
+        isSearchPending: Bool,
         cap: Int,
         emptyIcon: String,
         emptyTitle: String,
         emptyHint: String
     ) -> some View {
-        ScrollView {
-            LazyVStack(spacing: 4) {
-                if source.isEmpty {
-                    VStack(spacing: 12) {
-                        Image(systemName: emptyIcon)
-                            .font(.largeTitle)
-                            .foregroundColor(.secondary)
-                        Text(emptyTitle)
-                            .font(.headline)
-                            .foregroundColor(.secondary)
-                        Text(emptyHint)
-                            .font(.subheadline)
-                            .foregroundColor(.primary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(40)
-                } else if filtered.isEmpty {
-                    emptySearchState()
-                } else {
-                    ForEach(
-                        Array(filtered.enumerated()),
-                        id: \.element.id
-                    ) { index, item in
-                        ClipboardItemRow(
-                            item: item,
-                            index: index,
-                            isActive: clipboardManager.activeItemId == item.id
-                        )
-                        .equatable()
-                    }
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 4) {
+                    if source.isEmpty {
+                        VStack(spacing: 12) {
+                            Image(systemName: emptyIcon)
+                                .appFont(.largeTitle)
+                                .foregroundStyle(Color.secondary)
+                            Text(emptyTitle)
+                                .appFont(.headline)
+                                .foregroundStyle(Color.secondary)
+                            Text(emptyHint)
+                                .appFont(.subheadline)
+                                .foregroundStyle(Color.primary)
+                                .multilineTextAlignment(.center)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(40)
+                    } else if filtered.isEmpty {
+                        if !isSearchPending { emptySearchState() }
+                    } else {
+                        ForEach(
+                            Array(filtered.enumerated()),
+                            id: \.element.id
+                        ) { index, item in
+                            ClipboardItemRow(
+                                item: item,
+                                index: index,
+                                isActive: keyboardSelectionId == item.id,
+                                pasteAfterCopy: pasteAfterSelection,
+                                onSelect: { keyboardSelectionId = item.id }
+                            )
+                            .equatable()
+                        }
 
-                    // Sentinel: materializes only when lazily scrolled near.
-                    // Self-correcting — if a bump yields no more matches,
-                    // filtered.count < visibleCount next pass and this hides.
-                    if filtered.count == visibleCount && visibleCount < cap {
-                        Color.clear
-                            .frame(height: 1)
-                            .onAppear { visibleCount += AppConstants.Clipboard.loadChunkSize }
+                        // Sentinel: materializes only when lazily scrolled near.
+                        // Self-correcting — if a bump yields no more matches,
+                        // filtered.count < visibleCount next pass and this hides.
+                        if filtered.count == visibleCount && visibleCount < cap {
+                            Color.clear
+                                .frame(height: 1)
+                                .onAppear { visibleCount += AppConstants.Clipboard.loadChunkSize }
+                        }
                     }
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+            .onChange(of: scrollRequest) {
+                guard let keyboardSelectionId else { return }
+                withAnimation(.easeOut(duration: 0.12)) {
+                    proxy.scrollTo(keyboardSelectionId, anchor: .center)
+                }
+            }
         }
     }
 
@@ -464,11 +669,11 @@ struct MainView: View {
             Theme.scrim
             VStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 44))
+                    .appFont(.iconOverlay)
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, accent)
                 Text(copiedMessage)
-                    .font(.headline)
+                    .appFont(.headline)
             }
             .padding(.horizontal, 32)
             .padding(.vertical, 22)

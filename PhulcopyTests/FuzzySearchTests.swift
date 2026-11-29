@@ -59,4 +59,22 @@ final class FuzzySearchTests: XCTestCase {
 		let result = fuzzyFilter([1, 22, 333], query: "33", text: { String($0) })
 		XCTAssertEqual(result, [333])
 	}
+
+	func testMatchIdsRankLikeFilter() async {
+		let clippings = items.map { ClipboardItem(content: $0, timestamp: Date()) }
+		let expected = fuzzyFilter(clippings, query: "fav", text: \.content).map(\.id)
+		let ids = await fuzzyMatchIds(clippings, query: "fav")
+		XCTAssertEqual(ids, expected)
+		XCTAssertEqual(ids?.count, 2)
+	}
+
+	func testCancelledMatchReturnsNil() async {
+		let clippings = items.map { ClipboardItem(content: $0, timestamp: Date()) }
+		let search = Task {
+			withUnsafeCurrentTask { $0?.cancel() }
+			return await fuzzyMatchIds(clippings, query: "fav")
+		}
+		let ids = await search.value
+		XCTAssertNil(ids)
+	}
 }

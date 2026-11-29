@@ -6,7 +6,7 @@
 //
 import SwiftUI
 
-struct ClipboardItem: Identifiable, Codable, Equatable {
+nonisolated struct ClipboardItem: Identifiable, Codable, Equatable {
 	var id = UUID()
 	let content: String
 	let timestamp: Date
@@ -57,15 +57,15 @@ struct ClipboardItem: Identifiable, Codable, Equatable {
 		return trimmed
 	}
 
-	/// Shared formatter — `RelativeDateTimeFormatter` is expensive to construct
-	/// and thread-safe for formatting, so one instance serves every row render.
-	private static let relativeFormatter: RelativeDateTimeFormatter = {
+	/// Shared formatter — `RelativeDateTimeFormatter` is expensive to construct,
+	/// so one main-actor instance serves every row render.
+	@MainActor private static let relativeFormatter: RelativeDateTimeFormatter = {
 		let formatter = RelativeDateTimeFormatter()
 		formatter.unitsStyle = .abbreviated
 		return formatter
 	}()
 
-	var timeAgo: String {
+	@MainActor var timeAgo: String {
 		Self.relativeFormatter.localizedString(for: timestamp, relativeTo: Date())
 	}
 }

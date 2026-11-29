@@ -8,7 +8,7 @@
 import CryptoKit
 import Foundation
 
-enum TOTPGenerator {
+nonisolated enum TOTPGenerator {
 	/// Code for `account` at `date`, zero-padded to `account.digits`.
 	/// Returns nil only if the stored secret fails to decode.
 	static func code(for account: TOTPAccount, at date: Date = Date()) -> String? {

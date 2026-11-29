@@ -49,8 +49,8 @@ struct SidebarButton: View {
 	var body: some View {
 		Button(action: action) {
 			Image(systemName: systemImage)
-				.font(.system(size: 16, weight: isSelected ? .semibold : .regular))
-				.foregroundColor(isSelected ? accent : (isHovered ? .primary : .secondary))
+				.appFont(.title3).fontWeight(isSelected ? .semibold : .regular)
+				.foregroundStyle(isSelected ? accent : (isHovered ? .primary : .secondary))
 				.frame(width: 36, height: 36)
 				.background(
 					RoundedRectangle(cornerRadius: Theme.Radius.large)
@@ -93,11 +93,11 @@ struct PaneHeader<Actions: View>: View {
 		HStack(spacing: 10) {
 			VStack(alignment: .leading, spacing: 1) {
 				Text(title)
-					.font(.headline)
+					.appFont(.headline)
 				if let subtitle {
 					Text(subtitle)
-						.font(.caption)
-						.foregroundColor(.secondary)
+						.appFont(.caption)
+						.foregroundStyle(Color.secondary)
 				}
 			}
 			Spacer()
