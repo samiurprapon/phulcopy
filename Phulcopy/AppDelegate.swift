@@ -56,7 +56,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             AppConstants.UserDefaultsKeys.globalShortcutEnabled: true,
             AppConstants.UserDefaultsKeys.globalShortcutKeyCode: GlobalShortcutManager.defaultKeyCode,
             AppConstants.UserDefaultsKeys.globalShortcutModifiers: GlobalShortcutManager.defaultModifiers,
-            AppConstants.UserDefaultsKeys.globalShortcutLabel: GlobalShortcutManager.defaultLabel
+            AppConstants.UserDefaultsKeys.globalShortcutLabel: GlobalShortcutManager.defaultLabel,
+            AppConstants.UserDefaultsKeys.autoCheckUpdates: AppConstants.Update.defaultAutoCheckUpdates
         ])
 
         guard !TestEnvironment.isActive else { return }
@@ -68,6 +69,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         observeDismissPopover()
         observePasteToPreviousApplication()
         observeResignActive()
+        checkForUpdatesAtLaunch()
+    }
+
+    /// Failures stay silent here; the Updates pane shows the status message.
+    private func checkForUpdatesAtLaunch() {
+        guard AppConstants.Update.isLaunchCheckAvailable,
+              UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.autoCheckUpdates) else { return }
+        Task { [updateService] in
+            try? await updateService.checkForUpdates()
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

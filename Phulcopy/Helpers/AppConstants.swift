@@ -53,6 +53,11 @@ enum AppConstants {
 	struct Update {
 		/// Size of download buffer chunks (in bytes)
 		static let downloadBufferSize = 1024 * 64 // 64KB
+
+		/// False locks the launch check off, overriding any saved preference,
+		/// and disables its toggle in Settings.
+		static let isLaunchCheckAvailable = false
+		static let defaultAutoCheckUpdates = false
 	}
 
 	// MARK: - Clipboard Configuration
@@ -250,7 +255,6 @@ enum AppConstants {
 		static let rememberClippings = "rememberClippings"
 		static let displayClippings = "displayClippings"
 		static let showFullClipboardContent = "showFullClipboardContent"
-		static let startAtStartup = "startAtStartup"
 		static let autoCheckUpdates = "autoCheckUpdates"
 		static let privateMode = "privateMode"
 
