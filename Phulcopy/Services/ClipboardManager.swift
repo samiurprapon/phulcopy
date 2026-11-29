@@ -61,6 +61,10 @@ final class ClipboardManager {
 	/// listings on persists that changed no image references.
 	@ObservationIgnored private var lastSweptImageFileNames: Set<String>?
 
+	/// Serial on purpose: PNG/TIFF thumbnails need a full-size decode, so
+	/// parallel ones stack up tens of MB each and the heap keeps that peak.
+	@ObservationIgnored private static let thumbnailQueue = DispatchQueue(label: "io.prapon.Phulcopy.thumbnails", qos: .utility)
+
 	/// Pending debounced persist (see persistItems()).
 	@ObservationIgnored private var persistTask: Task<Void, Never>?
 
@@ -113,6 +117,8 @@ final class ClipboardManager {
 		if pasteboard.changeCount != lastPasteboardChangeCount {
 			lastPasteboardChangeCount = pasteboard.changeCount
 
+			guard !Self.isSensitive(types: pasteboard.types ?? []) else { return }
+
 			// Reference-first dispatch: files are captured as path references
 			// (never rasterized), pasteboard image flavors keep their original
 			// bytes, everything else falls back to plain text.
@@ -131,6 +137,12 @@ final class ClipboardManager {
 	}
 
 	// MARK: - Capture & Dedup
+
+	/// True for copies marked (nspasteboard.org convention) as secret or
+	/// short-lived, e.g. by password managers — these must never be stored.
+	static func isSensitive(types: [NSPasteboard.PasteboardType]) -> Bool {
+		types.contains(.concealed) || types.contains(.transient)
+	}
 
 	private static func containsFileFlavors(_ pasteboard: NSPasteboard) -> Bool {
 		guard let types = pasteboard.types else { return false }
@@ -326,31 +338,27 @@ final class ClipboardManager {
 		return nil
 	}
 
-	/// Decodes the item's payload into the thumbnail cache on a utility queue.
+	/// Decodes the item's payload into the thumbnail cache on `thumbnailQueue`.
 	private func requestThumbnail(for item: ClipboardItem) {
 		let id = item.id
 		guard !pendingThumbnails.contains(id), !failedThumbnails.contains(id)
 		else { return }
 		pendingThumbnails.insert(id)
 
-		Task.detached(priority: .utility) {
-			// Payload read stays off the main thread too — the full-file read
-			// there was a per-miss scroll hitch. (Inline of imageDataPayload:
-			// the instance method would hop back to the caller's actor.)
-			let data = item.imageData
-				?? item.imageFileName.flatMap(ClipboardImageStore.read(fileName:))
-			guard let data else {
-				await MainActor.run {
-					self.pendingThumbnails.remove(id)
-					self.failedThumbnails.insert(id)
+		Self.thumbnailQueue.async {
+			let thumbnail = autoreleasepool { () -> NSImage? in
+				let source: CGImageSource?
+				if let data = item.imageData {
+					source = CGImageSourceCreateWithData(data as CFData, Self.thumbnailSourceOptions)
+				} else {
+					// By URL, so the file's bytes are never loaded into the heap.
+					source = item.imageFileName
+						.flatMap(ClipboardImageStore.url(fileName:))
+						.flatMap { CGImageSourceCreateWithURL($0 as CFURL, Self.thumbnailSourceOptions) }
 				}
-				return
+				return Self.downsampledThumbnail(from: source, maxPixelSize: 128)
 			}
-			let thumbnail = Self.downsampledThumbnail(
-				from: CGImageSourceCreateWithData(data as CFData, nil),
-				maxPixelSize: 128
-			)
-			await MainActor.run {
+			DispatchQueue.main.async {
 				self.pendingThumbnails.remove(id)
 				if let thumbnail {
 					self.imageCache.setObject(thumbnail, forKey: id as NSUUID)
@@ -360,6 +368,11 @@ final class ClipboardManager {
 				}
 			}
 		}
+	}
+
+	/// Keeps ImageIO from caching the full-size decode behind a thumbnail.
+	private static var thumbnailSourceOptions: CFDictionary {
+		[kCGImageSourceShouldCache: false] as CFDictionary
 	}
 
 	/// ImageIO thumbnail path: decodes downsampled (no full-pixel decode, EXIF
@@ -408,18 +421,22 @@ final class ClipboardManager {
 		return nil
 	}
 
-	/// Decodes an image-file preview into the cache on a utility queue.
+	/// Decodes an image-file preview into the cache on `thumbnailQueue`.
 	private func requestPathThumbnail(for path: String) {
 		guard !pendingPathThumbnails.contains(path), !failedPathThumbnails.contains(path)
 		else { return }
 		pendingPathThumbnails.insert(path)
 
-		Task.detached(priority: .utility) {
-			let thumbnail = Self.downsampledThumbnail(
-				from: CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
-				maxPixelSize: 128
-			)
-			await MainActor.run {
+		Self.thumbnailQueue.async {
+			let thumbnail = autoreleasepool {
+				Self.downsampledThumbnail(
+					from: CGImageSourceCreateWithURL(
+						URL(fileURLWithPath: path) as CFURL, Self.thumbnailSourceOptions
+					),
+					maxPixelSize: 128
+				)
+			}
+			DispatchQueue.main.async {
 				self.pendingPathThumbnails.remove(path)
 				if let thumbnail {
 					self.fileThumbnailCache.setObject(thumbnail, forKey: path as NSString)
@@ -526,7 +543,7 @@ final class ClipboardManager {
 		pasteboard.clearContents()
 		let item = NSPasteboardItem()
 		item.setString(code, forType: .string)
-		item.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+		item.setString("", forType: .concealed)
 		pasteboard.writeObjects([item])
 		lastPasteboardChangeCount = pasteboard.changeCount
 	}
@@ -850,6 +867,11 @@ final class ClipboardManager {
 
 		persistItems()
 	}
+}
+
+extension NSPasteboard.PasteboardType {
+	static let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+	static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 }
 
 private extension NSPasteboard.PasteboardType {

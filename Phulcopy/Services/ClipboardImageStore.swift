@@ -45,6 +45,11 @@ enum ClipboardImageStore {
 		}
 	}
 
+	/// Location of a stored payload; the file may not exist.
+	static func url(fileName: String) -> URL? {
+		directoryURL(create: false)?.appendingPathComponent(fileName)
+	}
+
 	/// Reads stored image bytes, or nil if the file is missing/unreadable.
 	static func read(fileName: String) -> Data? {
 		guard let dir = directory() else { return nil }
