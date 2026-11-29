@@ -1,174 +1,255 @@
-//
-//  SettingsView.swift
-//  Phulcopy
-//
-//  Created by Samiur Prapon on 31/5/25.
-//
+/*
+ SettingsView.swift
+ Phulcopy
+
+ Created by Samiur Prapon on 31/5/25.
+*/
 
 import Foundation
 import SwiftUI
 
+/// Settings panes, listed in rail order and grouped like the main rail.
+private enum SettingsSection: CaseIterable {
+	case general, clipboard, passwords, updates, about
+
+	enum Group { case app, security, info }
+
+	var group: Group {
+		switch self {
+		case .general, .clipboard: .app
+		case .passwords: .security
+		case .updates, .about: .info
+		}
+	}
+
+	var title: String {
+		switch self {
+		case .general: "General"
+		case .clipboard: "Clipboard"
+		case .passwords: "Passwords"
+		case .updates: "Updates"
+		case .about: "About"
+		}
+	}
+
+	var subtitle: String {
+		switch self {
+		case .general: "Appearance, privacy and startup"
+		case .clipboard: "History and storage"
+		case .passwords: "Password generator"
+		case .updates: "Version \(AppConstants.appVersion)"
+		case .about: AppConstants.appTagline
+		}
+	}
+
+	var icon: String {
+		switch self {
+		case .general: "gearshape"
+		case .clipboard: "doc.on.clipboard"
+		case .passwords: "key.horizontal"
+		case .updates: "arrow.triangle.2.circlepath"
+		case .about: "info.circle"
+		}
+	}
+
+	var selectedIcon: String {
+		switch self {
+		case .general: "gearshape.fill"
+		case .clipboard: "doc.on.clipboard.fill"
+		case .passwords: "key.horizontal.fill"
+		case .updates: "arrow.triangle.2.circlepath"
+		case .about: "info.circle.fill"
+		}
+	}
+}
+
 struct SettingsView: View {
 	@Binding var showingSettings: Bool
 	@EnvironmentObject var updateService: UpdateService
+	@Environment(ClipboardManager.self) private var clipboardManager
+	@Environment(\.themeAccent) private var accent
+	@AppStorage(AppConstants.UserDefaultsKeys.appearanceMode) private var appearanceMode: AppearanceMode = .system
+	@AppStorage(AppConstants.UserDefaultsKeys.accentTheme) private var accentTheme: AccentTheme = .leaf
 
 	// General tab storage
 	@AppStorage(AppConstants.UserDefaultsKeys.rememberClippings) private var rememberClippings: Int = AppConstants.Clipboard.defaultStorageLimit
 	@AppStorage(AppConstants.UserDefaultsKeys.displayClippings) private var displayClippings: Int = AppConstants.Clipboard.defaultDisplayLimit
+	@AppStorage(AppConstants.UserDefaultsKeys.maxStorageMB) private var maxStorageMB: Int = AppConstants.Storage.defaultMaxStorageMB
 	@AppStorage(AppConstants.UserDefaultsKeys.startAtStartup) private var startAtStartup: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.autoCheckUpdates) private var autoCheckUpdates: Bool = true
 	@AppStorage(AppConstants.UserDefaultsKeys.privateMode) private var privateMode: Bool = false
+	@AppStorage(AppConstants.UserDefaultsKeys.showFullClipboardContent) private var showFullContent: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.copiedMessageDuration) private var copiedMessageDuration: Double = AppConstants.Password.defaultCopiedMessageDuration
 	@AppStorage(AppConstants.UserDefaultsKeys.closePopoverAfterCopy) private var closePopoverAfterCopy: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
 
-	@State private var rememberClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultStorageLimit)
-	@State private var displayClippingsNumber: NSNumber = NSNumber(value: AppConstants.Clipboard.defaultDisplayLimit)
-	@State private var selectedTab = 0
+	@State private var selectedSection: SettingsSection = .general
 	@State private var showUpdateAlert = false
+	@State private var breakdown = ClipboardManager.StorageBreakdown(
+		imagesBytes: 0, filesBytes: 0, textBytes: 0, favoritesBytes: 0
+	)
 
 	var body: some View {
-		VStack(spacing: 0) {
-			// Header with back button
-			HStack {
-				Button(action: {
-					showingSettings = false
-				}) {
-					HStack(spacing: 4) {
-						Image(systemName: "chevron.left")
-							.font(.system(size: 14, weight: .medium))
-						Text("Back")
-							.font(.system(size: 14, weight: .medium))
-					}
-					// .foregroundColor(.accentColor)
-				}
-				.buttonStyle(.borderless)
-				.help("Back to clipboard")
-
-				Spacer()
-
-				Text("Settings")
-					.font(.headline)
-					.fontWeight(.semibold)
-
-				Spacer()
-
-				// Hidden spacer to center the title
-				HStack(spacing: 4) {
-					Image(systemName: "chevron.left")
-						.font(.system(size: 14, weight: .medium))
-					Text("Back")
-						.font(.system(size: 14, weight: .medium))
-				}
-				.opacity(0)
-			}
-			.padding(.horizontal, 16)
-			.padding(.vertical, 12)
-			.background(Color(NSColor.controlBackgroundColor))
-
-			// Modern tab picker
+		HStack(spacing: 0) {
+			sidebar
+			Divider()
 			VStack(spacing: 0) {
-				Picker("", selection: $selectedTab) {
-					Text("General").tag(0)
-					Text("Updates").tag(1)
-					Text("About").tag(2)
+				PaneHeader(title: selectedSection.title, subtitle: selectedSection.subtitle) {
+					EmptyView()
 				}
-				.pickerStyle(.segmented)
-				.padding(.horizontal, 16)
-				.padding(.vertical, 8)
-
-				Divider()
-			}
-
-			// Content area with proper spacing
-			ScrollView {
-				Group {
-					switch selectedTab {
-					case 0:
-						generalTab
-					case 1:
-						updatesTab
-					case 2:
-						aboutTab
-					default:
-						EmptyView()
+				ScrollView {
+					Group {
+						switch selectedSection {
+						case .general: generalSection
+						case .clipboard: clipboardSection
+						case .passwords: passwordsSection
+						case .updates: updatesSection
+						case .about: aboutSection
+						}
 					}
+					.padding(.horizontal, 16)
+					.padding(.bottom, 16)
 				}
-				.padding(20)
 			}
-			.background(Color(NSColor.windowBackgroundColor))
+			.frame(maxWidth: .infinity, maxHeight: .infinity)
 		}
+		.background(Theme.contentBackground)
 		.onAppear {
-			rememberClippingsNumber = NSNumber(value: rememberClippings)
-			displayClippingsNumber = NSNumber(value: displayClippings)
+			clampDisplayToRemember()
+			refreshStorageUsage()
+		}
+		.onChange(of: rememberClippings) {
+			clampDisplayToRemember()
+		}
+		.onChange(of: clipboardManager.clipboardItems) {
+			refreshStorageUsage()
+		}
+		.onChange(of: clipboardManager.favoriteItems) {
+			refreshStorageUsage()
+		}
+		.onChange(of: maxStorageMB) {
+			clipboardManager.applyStorageLimit()
+			refreshStorageUsage()
 		}
 	}
 
-	private var generalTab: some View {
-		VStack(alignment: .leading, spacing: 24) {
-			// Clipboard Settings Section
-			VStack(alignment: .leading, spacing: 16) {
-				Text("Clipboard Settings")
-					.font(.headline)
-					.foregroundColor(.primary)
+	// MARK: - State & Storage Helpers
 
-				VStack(spacing: 12) {
-					settingRow(
-						title: "Remember",
-						subtitle: "Number of clipboard items to store",
-						content:
-							HStack {
-								TextField("", value: $rememberClippingsNumber, formatter: numberFormatter)
-									.frame(width: 60)
-									.textFieldStyle(.roundedBorder)
-									.multilineTextAlignment(.center)
-									.onChange(of: rememberClippingsNumber) { oldVal, newVal in
-										let val = newVal.intValue
-										if val >= AppConstants.Clipboard.minStorageLimit && val <= AppConstants.Clipboard.maxStorageLimit {
-											DispatchQueue.main.async {
-												rememberClippings = val
-											}
-										}
-									}
-								Text("items")
-									.foregroundColor(.secondary)
-							}
-					)
+	private func refreshStorageUsage() {
+		breakdown = clipboardManager.storageBreakdown()
+	}
 
-					settingRow(
-						title: "Display",
-						subtitle: "Number of items shown in the menu",
-						content:
-							HStack {
-								TextField("", value: $displayClippingsNumber, formatter: numberFormatter)
-									.frame(width: 60)
-									.textFieldStyle(.roundedBorder)
-									.multilineTextAlignment(.center)
-									.onChange(of: displayClippingsNumber) { oldVal, newVal in
-										let val = newVal.intValue
-										if val >= AppConstants.Clipboard.minStorageLimit && val <= AppConstants.Clipboard.maxStorageLimit {
-											DispatchQueue.main.async {
-												displayClippings = val
-											}
-										}
-									}
-								Text("items")
-									.foregroundColor(.secondary)
-							}
-					)
-				}
+	/// Keeps Remember ≥ Display: storage is trimmed to Remember, so a Display
+	/// above it would have no visible effect. Also repairs legacy stored values.
+	private func clampDisplayToRemember() {
+		if displayClippings > rememberClippings {
+			displayClippings = rememberClippings
+		}
+	}
+
+	private var storageCapBytes: Int64 {
+		Int64(maxStorageMB) * 1_000_000
+	}
+
+	/// Menu shows only valid options, but the binding still snaps so legacy
+	/// off-list values resolve cleanly.
+	private var storageCapBinding: Binding<Int> {
+		Binding(
+			get: { nearestStorageOption(to: maxStorageMB) },
+			set: { maxStorageMB = $0 }
+		)
+	}
+
+	private func nearestStorageOption(to mb: Int) -> Int {
+		AppConstants.Storage.storageOptionsMB.min {
+			abs($0 - mb) < abs($1 - mb)
+		} ?? AppConstants.Storage.defaultMaxStorageMB
+	}
+
+	private static func byteText(_ mb: Int) -> String {
+		ByteCountFormatter.string(fromByteCount: Int64(mb) * 1_000_000, countStyle: .file)
+	}
+
+	private var usedFraction: Double {
+		guard storageCapBytes > 0 else { return 0 }
+		return Double(breakdown.usedBytes) / Double(storageCapBytes)
+	}
+
+	private var isOverCap: Bool {
+		breakdown.usedBytes > storageCapBytes
+	}
+
+	private var usageTint: Color {
+		if isOverCap { return Theme.danger }
+		if usedFraction >= AppConstants.Storage.warningThreshold { return Theme.warning }
+		return .primary
+	}
+
+	private var usedPercentText: String {
+		"\(Int((usedFraction * 100).rounded()))%"
+	}
+
+	// MARK: - Sidebar
+
+	private var sidebar: some View {
+		SidebarRail {
+			SidebarButton(systemImage: "chevron.left", title: "Back") {
+				showingSettings = false
+			}
+			.padding(.bottom, 4)
+
+			SidebarDivider()
+			sectionButtons(.app)
+			SidebarDivider()
+			sectionButtons(.security)
+			SidebarDivider()
+			sectionButtons(.info)
+		} bottom: {
+			// Same slot as the main rail's gear so it toggles Settings closed.
+			SidebarButton(systemImage: "gear", title: "Close Preferences") {
+				showingSettings = false
+			}
+			SidebarButton(systemImage: "power", title: "Quit Phulcopy") {
+				NSApplication.shared.terminate(nil)
+			}
+		}
+	}
+
+	private func sectionButtons(_ group: SettingsSection.Group) -> some View {
+		ForEach(SettingsSection.allCases.filter { $0.group == group }, id: \.self) { section in
+			SidebarButton(
+				systemImage: selectedSection == section ? section.selectedIcon : section.icon,
+				title: section.title,
+				isSelected: selectedSection == section
+			) {
+				selectedSection = section
+			}
+		}
+	}
+
+	// MARK: - Sections
+
+	private var generalSection: some View {
+		VStack(alignment: .leading, spacing: 20) {
+			settingsGroup("Appearance") {
+				settingRow(
+					title: "Theme",
+					subtitle: "Follow macOS or override",
+					content:
+						Picker("Theme", selection: $appearanceMode) {
+							ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
+						}
+						.pickerStyle(.segmented)
+						.labelsHidden()
+						.fixedSize()
+				)
+
+				accentPicker
 			}
 
-			Divider()
-
-			// Privacy Settings Section
-			VStack(alignment: .leading, spacing: 16) {
-				Text("Privacy")
-					.font(.headline)
-					.foregroundColor(.primary)
-
+			settingsGroup("Privacy") {
 				settingRow(
 					title: "Private Mode",
 					subtitle: "Stop capturing new clipboard copies until turned off",
@@ -178,14 +259,7 @@ struct SettingsView: View {
 				)
 			}
 
-			Divider()
-
-			// System Settings Section
-			VStack(alignment: .leading, spacing: 16) {
-				Text("System")
-					.font(.headline)
-					.foregroundColor(.primary)
-
+			settingsGroup("System") {
 				settingRow(
 					title: "Launch at Login",
 					subtitle: "Start Phulcopy automatically when you log in",
@@ -195,94 +269,181 @@ struct SettingsView: View {
 				)
 			}
 
-			Divider()
+			settingsGroup("Copy Feedback") {
+				settingRow(
+					title: "Copied Message",
+					subtitle: "How long the copied confirmation stays on screen",
+					content:
+						Stepper(value: $copiedMessageDuration, in: AppConstants.Password.minCopiedMessageDuration...AppConstants.Password.maxCopiedMessageDuration, step: 0.5) {
+							Text("\(copiedMessageDuration, specifier: "%.1f") s")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+				)
 
-			// Password Generator Section
-			VStack(alignment: .leading, spacing: 16) {
-				Text("Password Generator")
-					.font(.headline)
-					.foregroundColor(.primary)
-
-				VStack(spacing: 12) {
-					settingRow(
-						title: "Copied Message",
-						subtitle: "How long the 'Password Copied' message stays on screen",
-						content:
-							Stepper(value: $copiedMessageDuration, in: AppConstants.Password.minCopiedMessageDuration...AppConstants.Password.maxCopiedMessageDuration, step: 0.5) {
-								Text("\(copiedMessageDuration, specifier: "%.1f") s")
-									.monospacedDigit()
-									.frame(width: 56, alignment: .trailing)
-							}
-					)
-
-					settingRow(
-						title: "Close on Copy",
-						subtitle: "Dismiss the popover automatically after copying a password",
-						content:
-							Toggle("", isOn: $closePopoverAfterCopy)
-								.toggleStyle(.switch)
-					)
-
-					settingRow(
-						title: "Mask by Default",
-						subtitle: "Show passwords as first 3 + ••• + last 3 by default",
-						content:
-							Toggle("", isOn: $passwordMaskedByDefault)
-								.toggleStyle(.switch)
-					)
-
-					settingRow(
-						title: "Auto-Regenerate",
-						subtitle: "Automatically generate a new password on a timer",
-						content:
-							Toggle("", isOn: $autoRegenerateEnabled)
-								.toggleStyle(.switch)
-					)
-
-					settingRow(
-						title: "Interval",
-						subtitle: "Seconds between automatic regenerations",
-						content:
-							Stepper(value: $autoRegenerateInterval, in: AppConstants.Password.minAutoRegenInterval...AppConstants.Password.maxAutoRegenInterval, step: 1.0) {
-								Text("\(autoRegenerateInterval, specifier: "%.0f") s")
-									.monospacedDigit()
-									.frame(width: 56, alignment: .trailing)
-							}
-					)
-				}
+				settingRow(
+					title: "Close on Copy",
+					subtitle: "Dismiss the popover after copying a password or code",
+					content:
+						Toggle("", isOn: $closePopoverAfterCopy)
+							.toggleStyle(.switch)
+				)
 			}
-
-			Spacer(minLength: 20)
 		}
 	}
 
-	private var updatesTab: some View {
-		VStack(alignment: .leading, spacing: 24) {
-			// Update Settings Section
-			VStack(alignment: .leading, spacing: 16) {
-				Text("Update Settings")
-					.font(.headline)
-					.foregroundColor(.primary)
+	private var clipboardSection: some View {
+		VStack(alignment: .leading, spacing: 20) {
+			settingsGroup("History") {
+				settingRow(
+					title: "Remember",
+					subtitle: "Number of clipboard items to store",
+					content:
+						Stepper(value: $rememberClippings, in: AppConstants.Clipboard.minStorageLimit...AppConstants.Clipboard.maxStorageLimit) {
+							Text("\(rememberClippings)")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+				)
 
 				settingRow(
-					title: "Automatic Updates",
-					subtitle: "Check for updates automatically on startup",
+					title: "Display",
+					subtitle: "Number of items shown in the menu (at most Remember)",
+					content:
+						Stepper(value: $displayClippings, in: AppConstants.Clipboard.minStorageLimit...rememberClippings) {
+							Text("\(displayClippings)")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+				)
+
+				settingRow(
+					title: "Show Full Content",
+					subtitle: "Show entire text instead of truncating",
+					content:
+						Toggle("", isOn: $showFullContent)
+							.toggleStyle(.switch)
+				)
+			}
+
+			settingsGroup("Storage") {
+				storageCard
+			}
+		}
+	}
+
+	private var storageCard: some View {
+		VStack(alignment: .leading, spacing: 12) {
+			HStack(alignment: .firstTextBaseline) {
+				VStack(alignment: .leading, spacing: 2) {
+					Text("Usage")
+						.font(.body)
+						.foregroundColor(.primary)
+					Text("Space used by clipboard history, favorites and images")
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				}
+
+				Spacer()
+
+				VStack(alignment: .trailing, spacing: 2) {
+					Text(usedPercentText)
+						.font(.body.weight(.semibold))
+						.monospacedDigit()
+						.foregroundColor(usageTint)
+						.contentTransition(.numericText())
+					Text("\(ByteCountFormatter.string(fromByteCount: breakdown.usedBytes, countStyle: .file)) of \(ByteCountFormatter.string(fromByteCount: storageCapBytes, countStyle: .file))")
+						.font(.caption)
+						.monospacedDigit()
+						.foregroundColor(.secondary)
+				}
+				.animation(.easeInOut(duration: 0.25), value: breakdown)
+			}
+
+			StorageBreakdownBar(breakdown: breakdown, capBytes: storageCapBytes)
+
+			Divider()
+
+			HStack(alignment: .firstTextBaseline) {
+				VStack(alignment: .leading, spacing: 2) {
+					Text("Storage Limit")
+						.font(.body)
+						.foregroundColor(.primary)
+					Text("Maximum space used by clipboard history, favorites and images")
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				}
+
+				Spacer()
+
+				Picker("Storage Limit", selection: storageCapBinding) {
+					ForEach(AppConstants.Storage.storageOptionsMB, id: \.self) { mb in
+						Text(Self.byteText(mb))
+							.tag(mb)
+					}
+				}
+				.pickerStyle(.menu)
+				.labelsHidden()
+				.frame(minWidth: 100)
+			}
+		}
+		.padding(.vertical, 8)
+		.padding(.horizontal, 12)
+		.themedCard()
+	}
+
+	private var passwordsSection: some View {
+		VStack(alignment: .leading, spacing: 20) {
+			settingsGroup("Display") {
+				settingRow(
+					title: "Mask by Default",
+					subtitle: "Show passwords as first 3 + ••• + last 3 by default",
+					content:
+						Toggle("", isOn: $passwordMaskedByDefault)
+							.toggleStyle(.switch)
+				)
+			}
+
+			settingsGroup("Auto-Regenerate") {
+				settingRow(
+					title: "Auto-Regenerate",
+					subtitle: "Automatically generate a new password on a timer",
+					content:
+						Toggle("", isOn: $autoRegenerateEnabled)
+							.toggleStyle(.switch)
+				)
+
+				settingRow(
+					title: "Interval",
+					subtitle: "Seconds between automatic regenerations",
+					content:
+						Stepper(value: $autoRegenerateInterval, in: AppConstants.Password.minAutoRegenInterval...AppConstants.Password.maxAutoRegenInterval, step: 1.0) {
+							Text("\(autoRegenerateInterval, specifier: "%.0f") s")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+				)
+				.disabled(!autoRegenerateEnabled)
+				.opacity(autoRegenerateEnabled ? 1 : 0.5)
+			}
+		}
+	}
+
+	private var updatesSection: some View {
+		VStack(alignment: .leading, spacing: 20) {
+			settingsGroup("Automatic Updates") {
+				settingRow(
+					title: "Check on Startup",
+					subtitle: "Check for updates automatically when Phulcopy launches",
 					content:
 						Toggle("", isOn: $autoCheckUpdates)
 							.toggleStyle(.switch)
 				)
 			}
 
-			Divider()
-
-			// Manual Update Check Section
-			VStack(alignment: .leading, spacing: 16) {
-				Text("Check for Updates")
-					.font(.headline)
-					.foregroundColor(.primary)
-
+			settingsGroup("Check for Updates") {
 				VStack(alignment: .leading, spacing: 12) {
-					Text("Current Version: \(AppVersion.versionString)")
+					Text("Current Version: \(AppConstants.appVersion)")
 						.font(.subheadline)
 						.foregroundColor(.secondary)
 
@@ -306,10 +467,8 @@ struct SettingsView: View {
 						Text(updateService.updateStatusMessage)
 							.font(.caption)
 							.foregroundColor(updateService.updateAvailable ? .green : .secondary)
-							.padding(.top, 4)
 					}
 
-					// Download progress view
 					if updateService.isDownloadingUpdate {
 						VStack(spacing: 8) {
 							Text("Downloading: \(Int(updateService.downloadProgress * 100))%")
@@ -319,14 +478,13 @@ struct SettingsView: View {
 							ProgressView(value: updateService.downloadProgress)
 								.progressViewStyle(.linear)
 						}
-						.padding(.top, 8)
 					}
 				}
-				.padding(.vertical, 8)
+				.padding(12)
+				.themedCard()
 			}
-
-			Spacer(minLength: 20)
 		}
+		.frame(maxWidth: .infinity, alignment: .leading)
 		.alert("Update Available", isPresented: $showUpdateAlert) {
 			Button("Download and Install") {
 				Task {
@@ -342,20 +500,17 @@ struct SettingsView: View {
 		}
 	}
 
-	private var aboutTab: some View {
+	private var aboutSection: some View {
 		VStack(alignment: .leading, spacing: 24) {
-			// App Info Section
 			HStack(alignment: .top, spacing: 20) {
                 Image("Phulcopy")
                     .resizable()
                     .aspectRatio(contentMode: .fit)
 					.frame(width: 64, height: 64)
-					.foregroundStyle(Color(NSColor.windowBackgroundColor))
-					.cornerRadius(12)
+					.padding(8)
 					.background(
-						RoundedRectangle(cornerRadius: 12)
-							.fill(Color.blue.opacity(0.1))
-							.frame(width: 80, height: 80)
+						RoundedRectangle(cornerRadius: Theme.Radius.xLarge + 4)
+							.fill(accent.opacity(0.12))
 					)
 
 				VStack(alignment: .leading, spacing: 4) {
@@ -369,7 +524,7 @@ struct SettingsView: View {
 						.foregroundColor(.secondary)
 						.fixedSize(horizontal: false, vertical: true)
 
-                    Text("Version \(AppVersion.versionString)")
+                    Text("Version \(AppConstants.appVersion)")
                         .font(.subheadline)
                         .foregroundColor(.primary)
                         .padding(.top, 4)
@@ -379,40 +534,87 @@ struct SettingsView: View {
 						.foregroundColor(.secondary)
 						.padding(.top, 1)
 				}
-
-				//                Spacer()
 			}
 
-			Divider()
+			settingsGroup("Resources") {
+				linkButton(
+					title: "Website",
+					subtitle: "Visit the official website",
+					icon: "globe",
+					url: AppConstants.URLs.website
+				)
 
-			// Links Section
-			VStack(alignment: .leading, spacing: 16) {
-				Text("Resources")
-					.font(.headline)
-					.foregroundColor(.primary)
+				linkButton(
+					title: "GitHub Repository",
+					subtitle: "View source code and contribute",
+					icon: "chevron.left.slash.chevron.right",
+					url: AppConstants.URLs.gitHubRepository
+				)
 
-				VStack(spacing: 8) {
-					linkButton(
-						title: "Website",
-						subtitle: "Visit the official website",
-						icon: "globe",
-						url: AppConstants.URLs.website
-					)
+				linkButton(
+					title: "Report Issues",
+					subtitle: "Found a bug? Let us know",
+					icon: "exclamationmark.triangle",
+					url: AppConstants.URLs.gitHubIssues
+				)
+			}
+		}
+		.padding(.top, 4)
+	}
 
-					linkButton(
-						title: "GitHub Repository",
-						subtitle: "View source code and contribute",
-						icon: "chevron.left.slash.chevron.right",
-						url: AppConstants.URLs.gitHubRepository
-					)
+	/// Swatch row for the accent presets; selection shows a ring + checkmark.
+	private var accentPicker: some View {
+		VStack(alignment: .leading, spacing: 10) {
+			VStack(alignment: .leading, spacing: 2) {
+				Text("Accent Color")
+					.font(.body)
+				Text("\(accentTheme.title) — used for highlights, buttons and selection")
+					.font(.footnote)
+					.foregroundColor(.secondary)
+			}
 
-					linkButton(
-						title: "Report Issues",
-						subtitle: "Found a bug? Let us know",
-						icon: "exclamationmark.triangle",
-						url: AppConstants.URLs.gitHubIssues
-					)
+			HStack(spacing: 12) {
+				ForEach(AccentTheme.allCases) { theme in
+					Button {
+						accentTheme = theme
+					} label: {
+						ZStack {
+							Circle()
+								.fill(theme.color)
+								.frame(width: 22, height: 22)
+								.overlay(Circle().strokeBorder(Color.black.opacity(0.12), lineWidth: 0.5))
+							if accentTheme == theme {
+								Image(systemName: "checkmark")
+									.font(.system(size: 10, weight: .bold))
+									.foregroundColor(.white)
+							}
+						}
+						.padding(3)
+						.overlay(
+							Circle().strokeBorder(theme.color.opacity(accentTheme == theme ? 0.6 : 0), lineWidth: 2)
+						)
+						.contentShape(Circle())
+					}
+					.buttonStyle(.plain)
+					.help(theme == .system ? "System (follows macOS accent)" : theme.title)
+					.accessibilityLabel("\(theme.title) accent")
 				}
+			}
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(.vertical, 8)
+		.padding(.horizontal, 12)
+		.themedCard()
+	}
+
+	/// Captioned stack of setting cards, used for every pane's sub-sections.
+	private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+		VStack(alignment: .leading, spacing: 8) {
+			Text(title)
+				.font(.subheadline.weight(.semibold))
+				.foregroundColor(.secondary)
+			VStack(spacing: 8) {
+				content()
 			}
 		}
 	}
@@ -434,10 +636,7 @@ struct SettingsView: View {
 		}
 		.padding(.vertical, 8)
 		.padding(.horizontal, 12)
-		.background(
-			RoundedRectangle(cornerRadius: 8)
-				.fill(Color(NSColor.controlBackgroundColor).opacity(0.5))
-		)
+		.themedCard()
 	}
 
 	@ViewBuilder
@@ -445,6 +644,7 @@ struct SettingsView: View {
 		Button(action: { openURL(url) }) {
 			HStack(spacing: 12) {
 				Image(systemName: icon)
+					.foregroundColor(accent)
 					.frame(width: 20, height: 20)
 
 				VStack(alignment: .leading, spacing: 2) {
@@ -453,6 +653,7 @@ struct SettingsView: View {
 						.foregroundColor(.primary)
 					Text(subtitle)
 						.font(.footnote)
+						.foregroundColor(.secondary)
 				}
 
 				Spacer()
@@ -465,10 +666,7 @@ struct SettingsView: View {
 			.contentShape(Rectangle())
 		}
 		.buttonStyle(.plain)
-		.background(
-			RoundedRectangle(cornerRadius: 8)
-				.fill(Color(NSColor.controlBackgroundColor).opacity(0.3))
-		)
+		.themedCard()
 		.onHover { hovering in
 			if hovering {
 				NSCursor.pointingHand.push()
@@ -499,12 +697,97 @@ struct SettingsView: View {
 			NSWorkspace.shared.open(url)
 		}
 	}
+}
 
-	private var numberFormatter: NumberFormatter {
-		let formatter = NumberFormatter()
-		formatter.minimum = 1
-		formatter.maximum = 1000
-		formatter.allowsFloats = false
-		return formatter
+/// Segmented usage bar with a wrapping legend, styled after the macOS System
+/// Settings storage panel. Zero-byte categories render no segment but keep
+/// their legend entry; the gray tail is the remaining free space under the cap.
+/// When favorites push usage past the cap (they are eviction-protected), a
+/// notice appears below the legend explaining the excess.
+private struct StorageBreakdownBar: View {
+	let breakdown: ClipboardManager.StorageBreakdown
+	let capBytes: Int64
+
+	private struct Segment {
+		let color: Color
+		let bytes: Int64
+	}
+
+	private var segments: [Segment] {
+		var list = [
+			Segment(color: .blue, bytes: breakdown.imagesBytes),
+			Segment(color: .orange, bytes: breakdown.filesBytes),
+			Segment(color: .green, bytes: breakdown.textBytes),
+			Segment(color: .purple, bytes: breakdown.favoritesBytes)
+		].filter { $0.bytes > 0 }
+
+		let freeBytes = capBytes - breakdown.usedBytes
+		if freeBytes > 0 {
+			list.append(Segment(color: Color(NSColor.systemGray), bytes: freeBytes))
+		}
+		return list
+	}
+
+	/// Over-cap (favorites protected) keeps the bar at 100% by scaling
+	/// everything against the larger of cap and used.
+	private var denominator: Int64 {
+		max(capBytes, breakdown.usedBytes)
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 8) {
+			GeometryReader { geo in
+				HStack(spacing: 0) {
+					ForEach(Array(segments.enumerated()), id: \.offset) { _, segment in
+						Rectangle()
+							.fill(segment.color)
+							.frame(width: geo.size.width * fraction(of: segment.bytes))
+					}
+				}
+			}
+			.frame(height: 20)
+			.clipShape(RoundedRectangle(cornerRadius: 6))
+
+			LazyVGrid(
+				columns: [GridItem(.adaptive(minimum: 110), spacing: 8)],
+				alignment: .leading,
+				spacing: 6
+			) {
+				legendEntry(color: .blue, label: "Images", bytes: breakdown.imagesBytes, count: breakdown.imagesCount)
+				legendEntry(color: .orange, label: "Files", bytes: breakdown.filesBytes, count: breakdown.filesCount)
+				legendEntry(color: .green, label: "Text", bytes: breakdown.textBytes, count: breakdown.textCount)
+				legendEntry(color: .purple, label: "Favorites", bytes: breakdown.favoritesBytes, count: breakdown.favoritesCount)
+			}
+
+			if breakdown.usedBytes > capBytes {
+				let excess = ByteCountFormatter.string(fromByteCount: breakdown.usedBytes - capBytes, countStyle: .file)
+				Label("Favorites keep usage \(excess) past the limit. Un-favorite items to free space.", systemImage: "exclamationmark.triangle.fill")
+					.font(.caption)
+					.foregroundColor(Theme.warning)
+					.transition(.opacity.combined(with: .move(edge: .top)))
+			}
+		}
+		.animation(.easeInOut(duration: 0.25), value: breakdown)
+	}
+
+	private func fraction(of bytes: Int64) -> CGFloat {
+		guard denominator > 0 else { return 0 }
+		return CGFloat(Double(bytes) / Double(denominator))
+	}
+
+	private func legendEntry(color: Color, label: String, bytes: Int64, count: Int) -> some View {
+		HStack(spacing: 5) {
+			Circle()
+				.fill(color)
+				.frame(width: 8, height: 8)
+			VStack(alignment: .leading, spacing: 1) {
+				Text(label)
+					.foregroundColor(.secondary)
+				Text("\(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) · \(count)")
+					.foregroundColor(.secondary)
+			}
+		}
+		.font(.caption2)
+		.help(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
 	}
 }

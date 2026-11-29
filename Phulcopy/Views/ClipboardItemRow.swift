@@ -1,12 +1,11 @@
-//
-//  ClipboardItemRow.swift
-//  Phulcopy
-//
-//  Created by Samiur Prapon on 31/5/25.
-//
+/*
+ ClipboardItemRow.swift
+ Phulcopy
+
+ Created by Samiur Prapon on 31/5/25.
+*/
 
 import AppKit
-import Foundation
 import SwiftUI
 
 struct ClipboardItemRow: View {
@@ -15,46 +14,77 @@ struct ClipboardItemRow: View {
     let isActive: Bool
 
     @Environment(ClipboardManager.self) private var clipboardManager
+    // Read directly so toggling re-renders rows even past `.equatable()`
+    // (DynamicProperty changes invalidate the row's own view node).
+    @AppStorage(AppConstants.UserDefaultsKeys.showFullClipboardContent) private var showFullContent = false
     @State private var isHovered = false
+    @Environment(\.themeAccent) private var accent
 
     var body: some View {
         Button(action: { clipboardManager.copyToClipboard(item) }) {
             HStack(alignment: .top, spacing: 12) {
-                // Active indicator (left border)
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(isActive ? Color.accentColor : Color.clear)
+                    .fill(isActive ? accent : Color.clear)
                     .frame(width: 3)
                     .frame(maxHeight: .infinity)
 
-                // Index number
                 Text("\(index + 1)")
                     .font(.caption)
                     .fontWeight(.medium)
                     .foregroundColor(.secondary)
                     .frame(width: 20, alignment: .leading)
 
-                // Content
                 VStack(alignment: .leading, spacing: 4) {
-                    if let imageData = item.imageData, let image = NSImage(data: imageData) {
+                    // Branch on the item kind, not the nil-able image — the
+                    // placeholder reserves the exact 64×48 frame while the
+                    // thumbnail decodes, so row height never changes mid-scroll.
+                    if item.isImageItem {
                         HStack(spacing: 8) {
-                            Image(nsImage: image)
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 64, height: 48)
-                                .background(Color.black.opacity(0.08))
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                            Group {
+                                if let image = clipboardManager.image(for: item) {
+                                    Image(nsImage: image)
+                                        .resizable()
+                                        .scaledToFit()
+                                } else {
+                                    Color.clear // background modifier supplies the tint
+                                }
+                            }
+                            .frame(width: 64, height: 48)
+                            .background(Color.black.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
 
                             Text(item.displayContent)
                                 .font(.system(size: 13))
                                 .lineLimit(2)
                                 .foregroundColor(.primary)
                         }
+                    } else if let filePaths = item.filePaths {
+                        HStack(spacing: 8) {
+                            FileStackView(paths: filePaths)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text((filePaths[0] as NSString).lastPathComponent)
+                                    .font(.system(size: 13))
+                                    .lineLimit(1)
+                                    .foregroundColor(.primary)
+
+                                if filePaths.count > 1 {
+                                    Text("\(filePaths.count) files")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        .help(filePaths.joined(separator: "\n"))
                     } else {
-                        Text(item.filePaths?.joined(separator: "\n") ?? item.displayContent)
-                            .font(.system(size: 13))
-                            .lineLimit(3)
-                            .truncationMode(.middle)
-                            .foregroundColor(.primary)
+                        Text(
+                            showFullContent
+                                ? item.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                                : item.displayContent
+                        )
+                        .font(.system(size: 13))
+                        .lineLimit(showFullContent ? nil : 3)
+                        .foregroundColor(.primary)
                     }
 
                     Text(item.timeAgo)
@@ -63,25 +93,22 @@ struct ClipboardItemRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                // Action buttons
                 HStack(spacing: 8) {
-                    // Star button
                     Button(action: { clipboardManager.toggleFavorite(item) }) {
                         Image(
                             systemName: item.isFavorite ? "star.fill" : "star"
                         )
                         .font(.system(size: 14))
-                        .foregroundColor(item.isFavorite ? .yellow : .secondary)
+                        .foregroundColor(item.isFavorite ? Theme.favorite : .secondary)
                     }
                     .buttonStyle(.borderless)
                     .opacity(isHovered || item.isFavorite ? 1.0 : 0.3)
                     .help("Toggle favorite")
 
-                    // Delete button
                     Button(action: { clipboardManager.deleteItem(item) }) {
                         Image(systemName: "trash")
                             .font(.system(size: 14))
-                            .foregroundColor(.red)
+                            .foregroundColor(Theme.danger)
                     }
                     .buttonStyle(.borderless)
                     .opacity(isHovered ? 1.0 : 0.3)
@@ -91,8 +118,8 @@ struct ClipboardItemRow: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isActive ? Color.accentColor.opacity(0.15) : (isHovered ? Color.accentColor.opacity(0.08) : Color.clear))
+                RoundedRectangle(cornerRadius: Theme.Radius.medium)
+                    .fill(Theme.rowFill(accent: accent, isActive: isActive, isHovered: isHovered))
             )
             .contentShape(Rectangle())
         }
@@ -110,5 +137,41 @@ struct ClipboardItemRow: View {
 extension ClipboardItemRow: Equatable {
     static func == (lhs: ClipboardItemRow, rhs: ClipboardItemRow) -> Bool {
         lhs.item == rhs.item && lhs.index == rhs.index && lhs.isActive == rhs.isActive
+    }
+}
+
+/// Overlapping layers — first file on top, deeper files peeking up-left.
+/// Image files show a content thumbnail, others their type icon.
+private struct FileStackView: View {
+    static let maxLayers = 5
+
+    let paths: [String]
+    @Environment(ClipboardManager.self) private var clipboardManager
+
+    var body: some View {
+        ZStack {
+            ForEach(Array(paths.prefix(Self.maxLayers).enumerated()), id: \.offset) { index, path in
+                layer(for: path)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 44, height: 34)
+                    .background(Color.black.opacity(0.05))
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Color.primary.opacity(0.15), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
+                    .offset(x: CGFloat(index) * -3, y: CGFloat(index) * -3)
+                    .zIndex(Double(-index))
+            }
+        }
+    }
+
+    private func layer(for path: String) -> Image {
+        if let thumbnail = clipboardManager.fileThumbnail(for: path) {
+            return Image(nsImage: thumbnail)
+        }
+        return Image(nsImage: clipboardManager.fileIcon(for: path))
     }
 }

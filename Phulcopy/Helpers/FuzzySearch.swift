@@ -25,17 +25,6 @@ fileprivate func normalizedQuery(_ query: String) -> [Character] {
 }
 
 extension String {
-	/// Case-insensitive fuzzy match score for `query`.
-	///
-	/// - Returns: `nil` when `query` is empty/whitespace or is not a
-	///   case-insensitive subsequence of this string. Higher = better;
-	///   `Int.max` means exact (case-insensitive) equality.
-	/// - Note: Normalizes the query itself. When scoring many candidates,
-	///   prefer `fuzzyFilter`, which normalizes once and uses the fast path.
-	func fuzzyScore(_ query: String) -> Int? {
-		score(against: normalizedQuery(query))
-	}
-
 	/// Fast scorer against an already-normalized query (`[Character]`,
 	/// lowercased) — avoids re-normalizing the query for every candidate.
 	///
@@ -126,6 +115,17 @@ func fuzzyFilter(
 	query: String,
 	limit: Int? = nil
 ) -> [ClipboardItem] {
+	fuzzyFilter(items, query: query, limit: limit, text: \.content)
+}
+
+/// Generic form of `fuzzyFilter`: same ordering rules, matching the string
+/// `text` extracts from each element. Ties keep input order.
+func fuzzyFilter<Element>(
+	_ items: [Element],
+	query: String,
+	limit: Int? = nil,
+	text: (Element) -> String
+) -> [Element] {
 	let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
 	if trimmed.isEmpty {
 		guard let limit else { return items }
@@ -136,13 +136,13 @@ func fuzzyFilter(
 	let queryChars = normalizedQuery(trimmed)
 
 	let ranked = items.enumerated().compactMap { idx, item ->
-		(score: Int, idx: Int, item: ClipboardItem)? in
-		guard let score = item.content.score(against: queryChars) else { return nil }
+		(score: Int, idx: Int, item: Element)? in
+		guard let score = text(item).score(against: queryChars) else { return nil }
 		return (score, idx, item)
 	}
 	.sorted {
 		if $0.score != $1.score { return $0.score > $1.score } // relevance first
-		return $0.idx < $1.idx // newer first on tie
+		return $0.idx < $1.idx // input order on tie
 	}
 	.map(\.item)
 

@@ -11,6 +11,26 @@ on:
       - ".github/**"
 
 jobs:
+  tests:
+    name: Unit tests
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run unit tests
+        run: |
+          xcodebuild test \
+            -project Phulcopy.xcodeproj \
+            -scheme Phulcopy \
+            -destination 'platform=macOS' \
+            -only-testing:PhulcopyTests \
+            -derivedDataPath build \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY=- \
+            DEVELOPMENT_TEAM=
+
   build:
     name: Build Phulcopy
     runs-on: macos-latest

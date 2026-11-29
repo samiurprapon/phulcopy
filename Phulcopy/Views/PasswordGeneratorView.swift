@@ -1,9 +1,9 @@
-//
-//  PasswordGeneratorView.swift
-//  Phulcopy
-//
-//  Generates cryptographically secure passwords and copies them to Favorites.
-//
+/*
+	PasswordGeneratorView.swift
+	Phulcopy
+
+	Generates cryptographically secure passwords and copies them to Favorites.
+*/
 
 import SwiftUI
 
@@ -11,6 +11,7 @@ struct PasswordGeneratorView: View {
 	var onCopied: () -> Void
 
 	@Environment(ClipboardManager.self) private var clipboardManager
+	@Environment(\.themeAccent) private var accent
 
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordLength) private var length: Int = AppConstants.Password.defaultLength
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordUseLowercase) private var useLowercase: Bool = true
@@ -27,10 +28,6 @@ struct PasswordGeneratorView: View {
 	@State private var autoRegenProgress: Double = 1.0
 	@State private var autoRegenToken: Int = 0
 	@State private var isPopoverVisible: Bool = true
-
-	init(onCopied: @escaping () -> Void) {
-		self.onCopied = onCopied
-	}
 
 	private var currentOptions: PasswordOptions {
 		PasswordOptions(
@@ -102,6 +99,8 @@ struct PasswordGeneratorView: View {
 		}
 	}
 
+	// MARK: - Controls
+
 	private var readoutSection: some View {
 		VStack(alignment: .leading, spacing: 8) {
 			HStack(alignment: .center, spacing: 12) {
@@ -135,7 +134,7 @@ struct PasswordGeneratorView: View {
 			strengthMeter
 		}
 		.padding(12)
-		.background(RoundedRectangle(cornerRadius: 8).fill(Color(NSColor.controlBackgroundColor)))
+		.themedCard()
 	}
 
 	private var lengthSection: some View {
@@ -182,7 +181,7 @@ struct PasswordGeneratorView: View {
 		if poolIsEmpty {
 			Text("Select at least one character set")
 				.font(.caption)
-				.foregroundColor(.orange)
+				.foregroundColor(Theme.warning)
 		}
 	}
 
@@ -191,11 +190,11 @@ struct PasswordGeneratorView: View {
 			GeometryReader { geo in
 				ZStack(alignment: .leading) {
 					// Track (elapsed region)
-					RoundedRectangle(cornerRadius: 8)
-						.fill(Color.accentColor.opacity(0.3))
+					RoundedRectangle(cornerRadius: Theme.Radius.large)
+						.fill(accent.opacity(0.35))
 					// Remaining-time fill (depletes 100% → 0%)
-					RoundedRectangle(cornerRadius: 8)
-						.fill(Color.accentColor)
+					RoundedRectangle(cornerRadius: Theme.Radius.large)
+						.fill(accent)
 						.frame(width: geo.size.width * effectiveProgress)
 					// Label
 					Label {
@@ -246,6 +245,8 @@ struct PasswordGeneratorView: View {
 		let middle = String(repeating: "•", count: value.count - 6)
 		return "\(value.prefix(3))\(middle)\(value.suffix(3))"
 	}
+
+	// MARK: - Actions
 
 	private func regenerate() {
 		password = PasswordGeneratorService.generate(options: currentOptions)

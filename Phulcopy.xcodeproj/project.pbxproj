@@ -6,8 +6,19 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXContainerItemProxy section */
+		F4E5A00000000000000000A6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = F40C0F872DEA88E200B14AB0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F40C0F8E2DEA88E200B14AB0;
+			remoteInfo = Phulcopy;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		F4BF6DED2F37DE24006A589A /* Phulcopy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Phulcopy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F4E5A00000000000000000A1 /* PhulcopyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PhulcopyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -16,10 +27,22 @@
 			path = Phulcopy;
 			sourceTree = "<group>";
 		};
+		F4E5A00000000000000000A2 /* PhulcopyTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PhulcopyTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		F40C0F8C2DEA88E200B14AB0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F4E5A00000000000000000A4 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +56,7 @@
 			isa = PBXGroup;
 			children = (
 				F40C0F912DEA88E200B14AB0 /* Phulcopy */,
+				F4E5A00000000000000000A2 /* PhulcopyTests */,
 				F4BF6DED2F37DE24006A589A /* Phulcopy.app */,
 			);
 			sourceTree = "<group>";
@@ -62,6 +86,29 @@
 			productReference = F4BF6DED2F37DE24006A589A /* Phulcopy.app */;
 			productType = "com.apple.product-type.application";
 		};
+		F4E5A00000000000000000A8 /* PhulcopyTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F4E5A00000000000000000B3 /* Build configuration list for PBXNativeTarget "PhulcopyTests" */;
+			buildPhases = (
+				F4E5A00000000000000000A3 /* Sources */,
+				F4E5A00000000000000000A4 /* Frameworks */,
+				F4E5A00000000000000000A5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F4E5A00000000000000000A7 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				F4E5A00000000000000000A2 /* PhulcopyTests */,
+			);
+			name = PhulcopyTests;
+			packageProductDependencies = (
+			);
+			productName = PhulcopyTests;
+			productReference = F4E5A00000000000000000A1 /* PhulcopyTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -74,6 +121,10 @@
 				TargetAttributes = {
 					F40C0F8E2DEA88E200B14AB0 = {
 						CreatedOnToolsVersion = 16.3;
+					};
+					F4E5A00000000000000000A8 = {
+						CreatedOnToolsVersion = 16.3;
+						TestTargetID = F40C0F8E2DEA88E200B14AB0;
 					};
 				};
 			};
@@ -92,12 +143,20 @@
 			projectRoot = "";
 			targets = (
 				F40C0F8E2DEA88E200B14AB0 /* Phulcopy */,
+				F4E5A00000000000000000A8 /* PhulcopyTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		F40C0F8D2DEA88E200B14AB0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F4E5A00000000000000000A5 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -114,7 +173,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F4E5A00000000000000000A3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		F4E5A00000000000000000A7 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F40C0F8E2DEA88E200B14AB0 /* Phulcopy */;
+			targetProxy = F4E5A00000000000000000A6 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		F40C0F992DEA88E300B14AB0 /* Debug */ = {
@@ -270,7 +344,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.5.2;
+				MARKETING_VERSION = 0.7.2;
 				PRODUCT_BUNDLE_IDENTIFIER = io.prapon.Phulcopy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				RUNTIME_EXCEPTION_ALLOW_JIT = YES;
@@ -309,7 +383,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 0.5.2;
+				MARKETING_VERSION = 0.7.2;
 				PRODUCT_BUNDLE_IDENTIFIER = io.prapon.Phulcopy;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -319,6 +393,54 @@
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
 				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F4E5A00000000000000000B1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8YY22VV6C4;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.7.2;
+				PRODUCT_BUNDLE_IDENTIFIER = io.prapon.PhulcopyTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Phulcopy.app/Contents/MacOS/Phulcopy";
+			};
+			name = Debug;
+		};
+		F4E5A00000000000000000B2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8YY22VV6C4;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.7.2;
+				PRODUCT_BUNDLE_IDENTIFIER = io.prapon.PhulcopyTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Phulcopy.app/Contents/MacOS/Phulcopy";
 			};
 			name = Release;
 		};
@@ -339,6 +461,15 @@
 			buildConfigurations = (
 				F40C0F9C2DEA88E300B14AB0 /* Debug */,
 				F40C0F9D2DEA88E300B14AB0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F4E5A00000000000000000B3 /* Build configuration list for PBXNativeTarget "PhulcopyTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F4E5A00000000000000000B1 /* Debug */,
+				F4E5A00000000000000000B2 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
