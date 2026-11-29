@@ -84,6 +84,17 @@ struct SettingsView: View {
 	@AppStorage(AppConstants.UserDefaultsKeys.passwordMaskedByDefault) private var passwordMaskedByDefault: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateEnabled) private var autoRegenerateEnabled: Bool = false
 	@AppStorage(AppConstants.UserDefaultsKeys.autoRegenerateInterval) private var autoRegenerateInterval: Double = AppConstants.Password.defaultAutoRegenInterval
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutEnabled) private var globalShortcutEnabled: Bool = true
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutKeyCode) private var shortcutKeyCode: Int = GlobalShortcutManager.defaultKeyCode
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutModifiers) private var shortcutModifiers: Int = GlobalShortcutManager.defaultModifiers
+	@AppStorage(AppConstants.UserDefaultsKeys.globalShortcutLabel) private var shortcutLabel: String = GlobalShortcutManager.defaultLabel
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+	@AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+	@AppStorage(AppConstants.UserDefaultsKeys.fontFamily) private var fontFamily: String = AppConstants.UI.systemFontFamily
+	@AppStorage(AppConstants.UserDefaultsKeys.fontSize) private var fontSize: Int = AppConstants.UI.defaultFontSize
+	@AppStorage(AppConstants.UserDefaultsKeys.autoScaleFont) private var autoScaleFont: Bool = false
+	@State private var shortcutConflict = false
+	@State private var availableFontFamilies: [String] = []
 
 	@State private var selectedSection: SettingsSection = .general
 	@State private var showUpdateAlert = false
@@ -117,6 +128,12 @@ struct SettingsView: View {
 		}
 		.background(Theme.contentBackground)
 		.onAppear {
+			if availableFontFamilies.isEmpty {
+				availableFontFamilies = AppFont.availableFamilies()
+			}
+			shortcutConflict = GlobalShortcutManager.isReservedBySystem(
+				keyCode: shortcutKeyCode, modifiers: shortcutModifiers
+			)
 			clampDisplayToRemember()
 			refreshStorageUsage()
 		}
@@ -257,6 +274,81 @@ struct SettingsView: View {
 						Toggle("", isOn: $privateMode)
 							.toggleStyle(.switch)
 				)
+		}
+
+			settingsGroup("Shortcut") {
+				shortcutCard
+
+				if globalShortcutEnabled && shortcutConflict {
+					Label("Unavailable or reserved by macOS. Pick a different shortcut.", systemImage: "exclamationmark.triangle.fill")
+						.font(.footnote)
+						.foregroundColor(Theme.warning)
+						.padding(.horizontal, 12)
+				}
+			}
+
+			settingsGroup("Window & Text") {
+				settingRow(
+					title: "Width",
+					subtitle: "Window width for the popover and shortcut window",
+					content:
+						Stepper(value: $popoverWidth, in: AppConstants.UI.minPopoverWidth...AppConstants.UI.maxPopoverWidth, step: 10) {
+							Text("\(popoverWidth) pt")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+				)
+
+				settingRow(
+					title: "Height",
+					subtitle: "Window height for the popover and shortcut window",
+					content:
+						Stepper(value: $popoverHeight, in: AppConstants.UI.minPopoverHeight...AppConstants.UI.maxPopoverHeight, step: 10) {
+							Text("\(popoverHeight) pt")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+				)
+
+				settingRow(
+					title: "Font Family",
+					subtitle: "Typeface used for list, search and code text",
+					content:
+						Picker("Font", selection: $fontFamily) {
+							Text(AppConstants.UI.systemFontFamily).tag(AppConstants.UI.systemFontFamily)
+							ForEach(availableFontFamilies, id: \.self) { Text($0).tag($0) }
+						}
+						.pickerStyle(.menu)
+						.labelsHidden()
+				)
+
+				settingRow(
+					title: "Auto-Scale Text",
+					subtitle: "Size text to match the window size",
+					content:
+						Toggle("", isOn: $autoScaleFont)
+							.toggleStyle(.switch)
+				)
+
+				settingRow(
+					title: "Font Size",
+					subtitle: autoScaleFont ? "Disable auto-scale to set manually" : "Base size for list and search text",
+					content:
+						Stepper(value: $fontSize, in: AppConstants.UI.minFontSize...AppConstants.UI.maxFontSize, step: 1) {
+							Text("\(fontSize) pt")
+								.monospacedDigit()
+								.frame(width: 56, alignment: .trailing)
+						}
+						.disabled(autoScaleFont)
+				)
+
+				Button(action: resetAppearance) {
+					Label("Reset to Defaults", systemImage: "arrow.counterclockwise")
+						.font(.callout)
+				}
+				.buttonStyle(.borderless)
+				.padding(.leading, 12)
+				.help("Reset window size and text settings")
 			}
 
 			settingsGroup("System") {
@@ -607,7 +699,69 @@ struct SettingsView: View {
 		.themedCard()
 	}
 
-	/// Captioned stack of setting cards, used for every pane's sub-sections.
+	/// Merged card: toggle + subtitle up top, recorder + reset beneath — the
+	/// same card visual as settingRow, built inline because its content is a
+	/// stack rather than a title-left/content-right split.
+	private var shortcutCard: some View {
+		VStack(alignment: .leading, spacing: 12) {
+			HStack(alignment: .center, spacing: 16) {
+				VStack(alignment: .leading, spacing: 2) {
+					Text("Enable Global Shortcut")
+						.font(.body)
+						.foregroundColor(.primary)
+					Text("Open the Phulcopy window anywhere with \(shortcutLabel)")
+						.font(.footnote)
+						.foregroundColor(.secondary)
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+
+				Toggle("", isOn: $globalShortcutEnabled)
+					.toggleStyle(.switch)
+			}
+
+			HStack(spacing: 8) {
+				ShortcutRecorderField(label: shortcutLabel) { keyCode, modifiers, label in
+					shortcutConflict = false
+					shortcutKeyCode = keyCode
+					shortcutModifiers = modifiers
+					shortcutLabel = label
+				}
+
+				Button {
+					shortcutConflict = false
+					shortcutKeyCode = GlobalShortcutManager.defaultKeyCode
+					shortcutModifiers = GlobalShortcutManager.defaultModifiers
+					shortcutLabel = GlobalShortcutManager.defaultLabel
+				} label: {
+					HStack(spacing: 4) {
+						Image(systemName: "arrow.counterclockwise")
+						Text("Reset")
+					}
+					.font(.callout)
+				}
+				.buttonStyle(.borderless)
+				.help("Reset to \(GlobalShortcutManager.defaultLabel)")
+
+				Spacer()
+			}
+			.disabled(!globalShortcutEnabled)
+		}
+		.padding(.vertical, 8)
+		.padding(.horizontal, 12)
+		.themedCard()
+		.onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.globalShortcutConflict)) { _ in
+			shortcutConflict = true
+		}
+	}
+
+	private func resetAppearance() {
+		popoverWidth = AppConstants.UI.defaultPopoverWidth
+		popoverHeight = AppConstants.UI.defaultPopoverHeight
+		fontFamily = AppConstants.UI.systemFontFamily
+		fontSize = AppConstants.UI.defaultFontSize
+		autoScaleFont = false
+	}
+
 	private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
 		VStack(alignment: .leading, spacing: 8) {
 			Text(title)

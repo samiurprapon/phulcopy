@@ -13,7 +13,9 @@ struct ClipboardItemRow: View {
     let index: Int
     let isActive: Bool
     let pasteAfterCopy: Bool
-
+    /// Moves the shared selection to this row so a click visibly selects it
+    /// (single selection source, same as keyboard navigation).
+    let onSelect: () -> Void
     @Environment(ClipboardManager.self) private var clipboardManager
     // Read directly so toggling re-renders rows even past `.equatable()`
     // (DynamicProperty changes invalidate the row's own view node).
@@ -23,6 +25,7 @@ struct ClipboardItemRow: View {
 
     var body: some View {
         Button(action: {
+            onSelect()
             clipboardManager.copyToClipboard(item)
             if pasteAfterCopy {
                 NotificationCenter.default.post(
@@ -38,7 +41,7 @@ struct ClipboardItemRow: View {
                     .frame(maxHeight: .infinity)
 
                 Text("\(index + 1)")
-                    .font(.caption)
+                    .appFont(.caption)
                     .fontWeight(.medium)
                     .foregroundColor(.secondary)
                     .frame(width: 20, alignment: .leading)
@@ -63,7 +66,7 @@ struct ClipboardItemRow: View {
                             .clipShape(RoundedRectangle(cornerRadius: 4))
 
                             Text(item.displayContent)
-                                .font(.system(size: 13))
+                                .appFont(.body)
                                 .lineLimit(2)
                                 .foregroundColor(.primary)
                         }
@@ -73,13 +76,13 @@ struct ClipboardItemRow: View {
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text((filePaths[0] as NSString).lastPathComponent)
-                                    .font(.system(size: 13))
+                                    .appFont(.body)
                                     .lineLimit(1)
                                     .foregroundColor(.primary)
 
                                 if filePaths.count > 1 {
                                     Text("\(filePaths.count) files")
-                                        .font(.caption2)
+                                        .appFont(.meta)
                                         .foregroundColor(.secondary)
                                 }
                             }
@@ -91,13 +94,13 @@ struct ClipboardItemRow: View {
                                 ? item.content.trimmingCharacters(in: .whitespacesAndNewlines)
                                 : item.displayContent
                         )
-                        .font(.system(size: 13))
+                        .appFont(.body)
                         .lineLimit(showFullContent ? nil : 3)
                         .foregroundColor(.primary)
                     }
 
                     Text(item.timeAgo)
-                        .font(.caption2)
+                        .appFont(.meta)
                         .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -107,7 +110,7 @@ struct ClipboardItemRow: View {
                         Image(
                             systemName: item.isFavorite ? "star.fill" : "star"
                         )
-                        .font(.system(size: 14))
+                        .appFont(.iconButton)
                         .foregroundColor(item.isFavorite ? Theme.favorite : .secondary)
                     }
                     .buttonStyle(.borderless)
@@ -116,7 +119,7 @@ struct ClipboardItemRow: View {
 
                     Button(action: { clipboardManager.deleteItem(item) }) {
                         Image(systemName: "trash")
-                            .font(.system(size: 14))
+                            .appFont(.iconButton)
                             .foregroundColor(Theme.danger)
                     }
                     .buttonStyle(.borderless)

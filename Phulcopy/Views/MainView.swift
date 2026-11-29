@@ -89,6 +89,18 @@ struct MainView: View {
     // (FocusState takes no initial value; Bool defaults to unfocused.)
     @FocusState private var searchFocused: Bool
     @FocusState private var keyboardNavigationFocused: Bool
+    // Window + font customization (Settings > General). The frame fills the
+    // popover's content box / shortcut window; clamped at read time to defend
+    // against persisted out-of-range values.
+    @AppStorage(AppConstants.UserDefaultsKeys.popoverWidth) private var popoverWidth: Int = AppConstants.UI.defaultPopoverWidth
+    @AppStorage(AppConstants.UserDefaultsKeys.popoverHeight) private var popoverHeight: Int = AppConstants.UI.defaultPopoverHeight
+
+    private var clampedFrame: CGSize {
+        CGSize(
+            width: min(max(popoverWidth, AppConstants.UI.minPopoverWidth), AppConstants.UI.maxPopoverWidth),
+            height: min(max(popoverHeight, AppConstants.UI.minPopoverHeight), AppConstants.UI.maxPopoverHeight)
+        )
+    }
 
     var body: some View {
         ZStack {
@@ -110,6 +122,38 @@ struct MainView: View {
         }
         // Drives both the gear (open) and SettingsView's back button (close).
         .animation(.easeInOut(duration: 0.2), value: showingSettings)
+        .frame(width: clampedFrame.width, height: clampedFrame.height)
+        // On the root, not homeView: it must keep tracking paste mode while
+        // Settings is on screen.
+        .onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
+            // The hosting controller is cached/reused across open-close cycles,
+            // so reset focus whenever the popover re-shows — keeps the field
+            // strictly click-to-focus even after a focused close.
+            if let visible = note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool, visible {
+                searchFocused = false
+                let shouldPaste = note.userInfo?[AppConstants.Notifications.pasteAfterSelectionUserInfoKey] as? Bool ?? false
+                pasteAfterSelection = shouldPaste
+                if shouldPaste {
+                    showingSettings = false
+                    selectedTab = .clipboard
+                }
+                keyboardSelectionId = (shouldPaste ? filteredClipboardItems : keyboardItems).first?.id
+                focusKeyboardNavigation()
+            } else {
+                // Leave Settings while hidden so the next shortcut open does
+                // not flash it.
+                if pasteAfterSelection { showingSettings = false }
+                pasteAfterSelection = false
+                keyboardNavigationFocused = false
+            }
+        }
+    }
+
+    /// Deferred one run loop: the target view may still be mounting.
+    private func focusKeyboardNavigation() {
+        DispatchQueue.main.async {
+            keyboardNavigationFocused = pasteAfterSelection || selectedTab.group == .history
+        }
     }
 
     // MARK: - Layout
@@ -129,26 +173,8 @@ struct MainView: View {
                 keyboardNavigationFocused = true
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: AppConstants.Notifications.popoverVisibilityChanged)) { note in
-            // The hosting controller is cached/reused across open-close cycles,
-            // so reset focus whenever the popover re-shows — keeps the field
-            // strictly click-to-focus even after a focused close.
-            if let visible = note.userInfo?[AppConstants.Notifications.popoverVisibleUserInfoKey] as? Bool, visible {
-                searchFocused = false
-                let shouldPaste = note.userInfo?[AppConstants.Notifications.pasteAfterSelectionUserInfoKey] as? Bool ?? false
-                pasteAfterSelection = shouldPaste
-                if shouldPaste {
-                    selectedTab = .clipboard
-                }
-                keyboardSelectionId = (shouldPaste ? filteredClipboardItems : keyboardItems).first?.id
-                DispatchQueue.main.async {
-                    keyboardNavigationFocused = shouldPaste || selectedTab.group == .history
-                }
-            } else {
-                pasteAfterSelection = false
-                keyboardNavigationFocused = false
-            }
-        }
+        // Restores arrow-key navigation when returning from Settings.
+        .onAppear { focusKeyboardNavigation() }
         .focusable()
         .focused($keyboardNavigationFocused)
         .focusEffectDisabled()
@@ -259,10 +285,10 @@ struct MainView: View {
                 // capture state is impossible to miss.
                 HStack(spacing: 4) {
                     Image(systemName: privateMode ? "eye.slash.fill" : "eye")
-                        .font(.system(size: privateMode ? 11 : 15))
+                        .appFont(.iconButton)
                     if privateMode {
                         Text("Private")
-                            .font(.caption.weight(.semibold))
+                            .appFont(.meta).fontWeight(.semibold)
                     }
                 }
                 .foregroundColor(privateMode ? Theme.warning : .secondary)
@@ -396,11 +422,11 @@ struct MainView: View {
     private var searchBar: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13))
+                .appFont(.body)
                 .foregroundColor(.secondary)
             TextField(selectedTab.searchPrompt, text: activeSearchBinding)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13))
+                .appFont(.body)
                 .autocorrectionDisabled()
                 .focused($searchFocused)
                 .focusEffectDisabled()
@@ -409,7 +435,7 @@ struct MainView: View {
                     activeSearchBinding.wrappedValue = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 13))
+                        .appFont(.body)
                         .foregroundColor(.secondary)
                         .frame(minWidth: 22, minHeight: 22)
                 }
@@ -439,14 +465,14 @@ struct MainView: View {
         let term = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         VStack(spacing: 12) {
             Image(systemName: "magnifyingglass")
-                .font(.largeTitle)
+                .appFont(.largeTitle)
                 .foregroundColor(.secondary)
             Text("No matches for \"\(term)\"")
-                .font(.headline)
+                .appFont(.headline)
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
             Text("Try a different search term")
-                .font(.subheadline)
+                .appFont(.subheadline)
                 .foregroundColor(.primary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -495,13 +521,13 @@ struct MainView: View {
                     if source.isEmpty {
                         VStack(spacing: 12) {
                             Image(systemName: emptyIcon)
-                                .font(.largeTitle)
+                                .appFont(.largeTitle)
                                 .foregroundColor(.secondary)
                             Text(emptyTitle)
-                                .font(.headline)
+                                .appFont(.headline)
                                 .foregroundColor(.secondary)
                             Text(emptyHint)
-                                .font(.subheadline)
+                                .appFont(.subheadline)
                                 .foregroundColor(.primary)
                                 .multilineTextAlignment(.center)
                         }
@@ -518,7 +544,8 @@ struct MainView: View {
                                 item: item,
                                 index: index,
                                 isActive: keyboardSelectionId == item.id,
-                                pasteAfterCopy: pasteAfterSelection
+                                pasteAfterCopy: pasteAfterSelection,
+                                onSelect: { keyboardSelectionId = item.id }
                             )
                             .equatable()
                         }
@@ -552,11 +579,11 @@ struct MainView: View {
             Theme.scrim
             VStack(spacing: 10) {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 44))
+                    .appFont(.iconOverlay)
                     .symbolRenderingMode(.palette)
                     .foregroundStyle(.white, accent)
                 Text(copiedMessage)
-                    .font(.headline)
+                    .appFont(.headline)
             }
             .padding(.horizontal, 32)
             .padding(.vertical, 22)

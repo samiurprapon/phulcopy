@@ -5,7 +5,7 @@
  Centralized constants for project metadata and configuration
 */
 
-import Foundation
+import AppKit
 
 enum AppConstants {
 	// MARK: - App Information
@@ -100,8 +100,48 @@ enum AppConstants {
 	// MARK: - UI Configuration
 
 	struct UI {
-		/// Width includes the 52pt sidebar rail
+		/// Cold default popover size; the live size is user-configurable via
+		/// UserDefaults (popoverWidth / popoverHeight).
 		static let popoverSize = NSSize(width: 440, height: 520)
+
+		/// Default window width/height on first launch
+		static let defaultPopoverWidth = 440
+		static let defaultPopoverHeight = 520
+
+		/// Minimum/maximum width selectable in Settings
+		static let minPopoverWidth = 320
+		static let maxPopoverWidth = 640
+
+		/// Minimum/maximum height selectable in Settings
+		static let minPopoverHeight = 360
+		static let maxPopoverHeight = 800
+
+		// Font scaling — base of the content + meta text (rows, search, codes).
+		static let defaultFontSize = 13
+		static let minFontSize = 10
+		static let maxFontSize = 24
+
+		/// Family value that means "use the system font" (empty string works too).
+		static let systemFontFamily = "System"
+
+		/// Resolved content size. Autoscale derives it from the window W/H ratios
+		/// vs the cold defaults; manual mode uses the stored value verbatim.
+		static func contentFontSize(
+			autoScale: Bool,
+			manualSize: Int,
+			popoverWidth: Int,
+			popoverHeight: Int
+		) -> CGFloat {
+			let base: CGFloat
+			if autoScale {
+				let widthRatio = CGFloat(popoverWidth) / CGFloat(defaultPopoverWidth)
+				let heightRatio = CGFloat(popoverHeight) / CGFloat(defaultPopoverHeight)
+				base = CGFloat(defaultFontSize) * (widthRatio + heightRatio) / 2
+			} else {
+				base = CGFloat(manualSize)
+			}
+			return min(max(base, CGFloat(minFontSize)), CGFloat(maxFontSize))
+		}
 
 		static let menuBarIconSize: CGFloat = 18
 
@@ -184,6 +224,20 @@ enum AppConstants {
 		/// Posted after a clipping is selected from a shortcut-opened popover.
 		static let pasteToPreviousApplication = Notification.Name("io.prapon.Phulcopy.pasteToPreviousApplication")
 
+		/// Posted when the user-chosen global hot key fires.
+		static let globalShortcutPressed = Notification.Name("io.prapon.Phulcopy.globalShortcutPressed")
+
+		/// Posted when the hot key cannot be registered or macOS reserves the
+		/// combination. Settings listens and shows a conflict hint.
+		static let globalShortcutConflict = Notification.Name("io.prapon.Phulcopy.globalShortcutConflict")
+
+		/// Posted by the Settings shortcut recorder when it gains/loses capture
+		/// focus. userInfo[shortcutRecordingUserInfoKey] = Bool. AppDelegate
+		/// drops the hot key while recording so the current combination can be
+		/// re-recorded without firing it.
+		static let shortcutRecordingChanged = Notification.Name("io.prapon.Phulcopy.shortcutRecordingChanged")
+		static let shortcutRecordingUserInfoKey = "recording"
+
 		/// Posted when Private Mode is toggled on/off.
 		/// userInfo[privateModeUserInfoKey] = Bool.
 		static let privateModeChanged = Notification.Name("io.prapon.Phulcopy.privateModeChanged")
@@ -219,6 +273,21 @@ enum AppConstants {
 		// Appearance
 		static let appearanceMode = "appearanceMode"
 		static let accentTheme = "accentTheme"
+
+		// Global shortcut
+		static let globalShortcutEnabled = "globalShortcutEnabled"
+		static let globalShortcutKeyCode = "globalShortcutKeyCode"
+		static let globalShortcutModifiers = "globalShortcutModifiers"
+		static let globalShortcutLabel = "globalShortcutLabel"
+
+		// Window size
+		static let popoverWidth = "popoverWidth"
+		static let popoverHeight = "popoverHeight"
+
+		// Font
+		static let fontFamily = "fontFamily"
+		static let fontSize = "fontSize"
+		static let autoScaleFont = "autoScaleFont"
 
 		// Navigation
 		static let selectedMainTab = "selectedMainTab"

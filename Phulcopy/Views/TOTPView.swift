@@ -96,15 +96,15 @@ struct TOTPView: View {
 	private var emptyState: some View {
 		VStack(spacing: 12) {
 			Image(systemName: segment == .localhost ? "desktopcomputer" : "lock.shield")
-				.font(.largeTitle)
+				.appFont(.largeTitle)
 				.foregroundColor(.secondary)
 			Text(segment == .localhost ? "No localhost accounts" : "No accounts yet")
-				.font(.headline)
+				.appFont(.headline)
 				.foregroundColor(.secondary)
 			Text(segment == .localhost
 				? "Accounts for local or dev services (localhost, 127.0.0.1, *.local) show here"
 				: "Add a setup key or otpauth:// link to generate one-time codes")
-				.font(.subheadline)
+				.appFont(.subheadline)
 				.foregroundColor(.primary)
 				.multilineTextAlignment(.center)
 			Button("Add Account") { showingAddForm = true }
@@ -117,10 +117,10 @@ struct TOTPView: View {
 	private var noMatchesState: some View {
 		VStack(spacing: 12) {
 			Image(systemName: "magnifyingglass")
-				.font(.largeTitle)
+				.appFont(.largeTitle)
 				.foregroundColor(.secondary)
 			Text("No matches for \"\(searchText.trimmingCharacters(in: .whitespacesAndNewlines))\"")
-				.font(.headline)
+				.appFont(.headline)
 				.foregroundColor(.secondary)
 				.multilineTextAlignment(.center)
 		}
@@ -130,7 +130,7 @@ struct TOTPView: View {
 
 	private func errorBanner(_ message: String) -> some View {
 		Label(message, systemImage: "exclamationmark.triangle.fill")
-			.font(.caption)
+			.appFont(.caption)
 			.foregroundColor(Theme.warning)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			.padding(8)
@@ -185,16 +185,16 @@ private struct TOTPAccountRow: View {
 		return HStack(spacing: 10) {
 			VStack(alignment: .leading, spacing: 2) {
 				Text(account.title)
-					.font(.system(size: 13, weight: .semibold))
+					.appFont(.body).fontWeight(.semibold)
 					.lineLimit(1)
 				if !account.subtitle.isEmpty {
 					Text(account.subtitle)
-						.font(.caption)
+						.appFont(.caption)
 						.foregroundColor(.secondary)
 						.lineLimit(1)
 				}
 				Text(code.map(TOTPGenerator.formatted) ?? "Invalid key")
-					.font(.system(size: 22, weight: .medium, design: .monospaced))
+					.appFont(.readout, design: .monospaced).fontWeight(.medium)
 					.foregroundColor(code == nil ? Theme.danger : (isExpiring ? Theme.warning : .primary))
 					.contentTransition(.numericText())
 			}
@@ -209,7 +209,7 @@ private struct TOTPAccountRow: View {
 					confirmingRemoval = true
 				} label: {
 					Image(systemName: "trash")
-						.font(.system(size: 14))
+						.appFont(.iconButton)
 						.foregroundColor(Theme.danger)
 				}
 				.buttonStyle(.borderless)
@@ -232,7 +232,7 @@ private struct TOTPAccountRow: View {
 				.rotationEffect(.degrees(-90))
 				.animation(.linear(duration: 1), value: remaining)
 			Text("\(remaining)")
-				.font(.system(size: 10, weight: .medium))
+				.appFont(.meta)
 				.monospacedDigit()
 				.foregroundColor(isExpiring ? Theme.warning : .secondary)
 		}
@@ -246,10 +246,10 @@ private struct TOTPAccountRow: View {
 		} label: {
 			HStack(spacing: 2) {
 				Image(systemName: showingBackupCodes ? "key.fill" : "key")
-					.font(.system(size: 13))
+					.appFont(.body)
 				if !account.backupCodes.isEmpty {
 					Text("\(account.unusedBackupCodeCount)")
-						.font(.caption2)
+						.appFont(.meta)
 						.monospacedDigit()
 				}
 			}
@@ -311,11 +311,11 @@ private struct BackupCodesPanel: View {
 		VStack(alignment: .leading, spacing: 8) {
 			HStack {
 				Text("Backup codes")
-					.font(.caption)
+					.appFont(.caption)
 					.fontWeight(.semibold)
 				if !account.backupCodes.isEmpty && !isEditing {
 					Text("\(account.unusedBackupCodeCount) of \(account.backupCodes.count) left")
-						.font(.caption)
+						.appFont(.caption)
 						.foregroundColor(.secondary)
 				}
 				Spacer()
@@ -345,7 +345,7 @@ private struct BackupCodesPanel: View {
 				}
 			} else if account.backupCodes.isEmpty {
 				Text("No backup codes saved. Paste the recovery codes the site gave you.")
-					.font(.caption)
+					.appFont(.caption)
 					.foregroundColor(.secondary)
 			} else {
 				LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
@@ -354,7 +354,7 @@ private struct BackupCodesPanel: View {
 					}
 				}
 				Text("Click a code to copy it and mark it used. Right-click to undo.")
-					.font(.caption2)
+					.appFont(.meta)
 					.foregroundColor(.secondary)
 			}
 		}
@@ -367,7 +367,7 @@ private struct BackupCodesPanel: View {
 			onCopied("Backup Code Copied")
 		} label: {
 			Text(code.code)
-				.font(.system(size: 12, design: .monospaced))
+				.appFont(.meta, design: .monospaced)
 				.strikethrough(code.isUsed)
 				.foregroundColor(code.isUsed ? .secondary : .primary)
 				.lineLimit(1)
@@ -394,13 +394,13 @@ private struct BackupCodesEditor: View {
 	var body: some View {
 		ZStack(alignment: .topLeading) {
 			TextEditor(text: $text)
-				.font(.system(size: 12, design: .monospaced))
+				.appFont(.meta, design: .monospaced)
 				.scrollContentBackground(.hidden)
 				.autocorrectionDisabled()
 				.padding(4)
 			if text.isEmpty {
 				Text("One code per line")
-					.font(.system(size: 12, design: .monospaced))
+					.appFont(.meta, design: .monospaced)
 					.foregroundColor(.secondary)
 					.padding(.horizontal, 9)
 					.padding(.vertical, 4)
@@ -460,12 +460,12 @@ private struct TOTPAddView: View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: 14) {
 				Text("Add Account")
-					.font(.headline)
+					.appFont(.headline)
 
 				VStack(alignment: .leading, spacing: 6) {
 					HStack {
 						Text("Setup key or otpauth:// link")
-							.font(.subheadline)
+							.appFont(.subheadline)
 						Spacer()
 						Button {
 							if let text = NSPasteboard.general.string(forType: .string) {
@@ -478,7 +478,7 @@ private struct TOTPAddView: View {
 					}
 					TextField("JBSW Y3DP EHPK 3PXP", text: $input, axis: .vertical)
 						.textFieldStyle(.roundedBorder)
-						.font(.system(.body, design: .monospaced))
+						.appFont(.body, design: .monospaced)
 						.lineLimit(1...4)
 						.autocorrectionDisabled()
 				}
@@ -490,7 +490,7 @@ private struct TOTPAddView: View {
 					VStack(alignment: .leading, spacing: 2) {
 						Text("Localhost account")
 						Text("List under Localhost instead of Others")
-							.font(.caption)
+							.appFont(.caption)
 							.foregroundColor(.secondary)
 					}
 					Spacer()
@@ -505,14 +505,14 @@ private struct TOTPAddView: View {
 				VStack(alignment: .leading, spacing: 4) {
 					HStack {
 						Text("Backup codes")
-							.font(.subheadline)
+							.appFont(.subheadline)
 						Text("optional")
-							.font(.caption)
+							.appFont(.caption)
 							.foregroundColor(.secondary)
 						Spacer()
 						if backupCodeCount > 0 {
 							Text("\(backupCodeCount) codes")
-								.font(.caption)
+								.appFont(.caption)
 								.foregroundColor(.secondary)
 						}
 					}
@@ -559,7 +559,7 @@ private struct TOTPAddView: View {
 
 	private func labeledField(_ title: String, placeholder: String, text: Binding<String>) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
-			Text(title).font(.subheadline)
+			Text(title).appFont(.subheadline)
 			TextField(placeholder, text: text)
 				.textFieldStyle(.roundedBorder)
 				.autocorrectionDisabled()
@@ -571,7 +571,7 @@ private struct TOTPAddView: View {
 	private var preview: some View {
 		if let saveError {
 			Label(saveError, systemImage: "exclamationmark.triangle.fill")
-				.font(.caption)
+				.appFont(.caption)
 				.foregroundColor(Theme.danger)
 		} else if !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
 			switch parsed {
@@ -579,20 +579,20 @@ private struct TOTPAddView: View {
 				TimelineView(.periodic(from: .now, by: 1)) { context in
 					HStack {
 						Text("Current code")
-							.font(.caption)
+							.appFont(.caption)
 							.foregroundColor(.secondary)
 						Text(TOTPGenerator.code(for: account, at: context.date).map(TOTPGenerator.formatted) ?? "—")
-							.font(.system(.body, design: .monospaced))
+							.appFont(.body, design: .monospaced)
 						Spacer()
 						Text("\(TOTPGenerator.secondsRemaining(for: account, at: context.date))s")
-							.font(.caption)
+							.appFont(.caption)
 							.monospacedDigit()
 							.foregroundColor(.secondary)
 					}
 				}
 			case .failure(let error):
 				Label(error.localizedDescription, systemImage: "exclamationmark.circle")
-					.font(.caption)
+					.appFont(.caption)
 					.foregroundColor(Theme.warning)
 			}
 		}

@@ -12,8 +12,12 @@
   Automatically tracks and stores copied text, images, and file paths.
 
 * **Global Shortcut**
-  Press `Option+C` to open Phulcopy at the mouse cursor, use the arrow keys to choose a clipping,
-  and press `Return` to paste it into the previously focused application.
+  Press `Option+C` to open a Phulcopy window at the mouse cursor, use the arrow keys to choose a clipping,
+  and press `Return` to paste it into the previously focused application. The shortcut is
+  customizable in Preferences.
+
+* 🖍 **UI Customization**
+  Choose window size, font family, and text size (or auto-scale with the window) in Preferences.
 
 * 🌗 **Dark & Light Mode Support**
   Adapts seamlessly to macOS appearance settings.

@@ -30,75 +30,108 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var baseIcon: NSImage?
     private var lastPrivateMode: Bool = false
     private var defaultsObserver: NSObjectProtocol?
-    private var shortcutHotKey: EventHotKeyRef?
-    private var shortcutHandler: EventHandlerRef?
+    private var globalShortcutManager: GlobalShortcutManager?
+    private var lastShortcutEnabled = false
+    private var lastShortcutKeyCode = 0
+    private var lastShortcutModifiers = 0
+    /// Coalesces the burst of didChange posts a recorder write produces
+    /// (code, modifiers, label) into one re-registration.
+    private var shortcutReregisterPending = false
+    private var isRecordingShortcut = false
+    private var lastPopoverWidth = AppConstants.UI.defaultPopoverWidth
+    private var lastPopoverHeight = AppConstants.UI.defaultPopoverHeight
+    /// Popover's screen frame at show time. We pin to this on resize so it
+    /// stays put — otherwise AppKit re-centers and drifts a right-edge
+    /// popover left.
+    private var popoverHomeFrame: NSRect?
     private var pasteTargetApplication: NSRunningApplication?
     private var pasteAfterSelection = false
-    /// Invisible 1x1 window at the cursor that a shortcut-opened popover
-    /// points at. NSPopover can only anchor to a view, never a screen point.
-    private var cursorAnchorWindow: NSWindow?
+    /// Borderless panel Option+C opens at the cursor — a plain window, so it
+    /// carries no popover arrow.
+    private var shortcutWindow: NSWindow?
+    private var shortcutHostingController: NSViewController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: [
+            AppConstants.UserDefaultsKeys.globalShortcutEnabled: true,
+            AppConstants.UserDefaultsKeys.globalShortcutKeyCode: GlobalShortcutManager.defaultKeyCode,
+            AppConstants.UserDefaultsKeys.globalShortcutModifiers: GlobalShortcutManager.defaultModifiers,
+            AppConstants.UserDefaultsKeys.globalShortcutLabel: GlobalShortcutManager.defaultLabel
+        ])
+
         applyAppearance()
         setupMenuBar()
-        registerGlobalShortcut()
-        observePrivateMode()
+        setupGlobalShortcut()
+        observeDefaults()
         observeDismissPopover()
         observePasteToPreviousApplication()
+        observeResignActive()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         clipboardManager.flushPersist()
-        if let shortcutHotKey {
-            UnregisterEventHotKey(shortcutHotKey)
-        }
-        if let shortcutHandler {
-            RemoveEventHandler(shortcutHandler)
+    }
+
+    // MARK: - Global Shortcut
+
+    private func setupGlobalShortcut() {
+        let manager = GlobalShortcutManager()
+        globalShortcutManager = manager
+        let defaults = UserDefaults.standard
+        lastShortcutEnabled = defaults.bool(forKey: AppConstants.UserDefaultsKeys.globalShortcutEnabled)
+        lastShortcutKeyCode = defaults.integer(forKey: AppConstants.UserDefaultsKeys.globalShortcutKeyCode)
+        lastShortcutModifiers = defaults.integer(forKey: AppConstants.UserDefaultsKeys.globalShortcutModifiers)
+        manager.setRegistration(lastShortcutEnabled)
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleGlobalShortcutPressed),
+            name: AppConstants.Notifications.globalShortcutPressed,
+            object: nil
+        )
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleShortcutRecording(_:)),
+            name: AppConstants.Notifications.shortcutRecordingChanged,
+            object: nil
+        )
+    }
+
+    /// Settings changes apply live: register/unregister without a restart.
+    @objc private func handleShortcutDefaultsChange(_ defaults: UserDefaults) {
+        let enabled = defaults.bool(forKey: AppConstants.UserDefaultsKeys.globalShortcutEnabled)
+        let keyCode = defaults.integer(forKey: AppConstants.UserDefaultsKeys.globalShortcutKeyCode)
+        let modifiers = defaults.integer(forKey: AppConstants.UserDefaultsKeys.globalShortcutModifiers)
+        guard enabled != lastShortcutEnabled
+            || keyCode != lastShortcutKeyCode
+            || modifiers != lastShortcutModifiers else { return }
+        lastShortcutEnabled = enabled
+        lastShortcutKeyCode = keyCode
+        lastShortcutModifiers = modifiers
+        if !shortcutReregisterPending {
+            shortcutReregisterPending = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.shortcutReregisterPending = false
+                self.applyShortcutRegistration()
+            }
         }
     }
 
-    private func registerGlobalShortcut() {
-        var eventType = EventTypeSpec(
-            eventClass: OSType(kEventClassKeyboard),
-            eventKind: UInt32(kEventHotKeyPressed)
-        )
-        let handlerStatus = InstallEventHandler(
-            GetApplicationEventTarget(),
-            { _, _, userData in
-                guard let userData else { return OSStatus(eventNotHandledErr) }
-                let appDelegate = Unmanaged<AppDelegate>.fromOpaque(userData).takeUnretainedValue()
-                let targetApplication = NSWorkspace.shared.frontmostApplication
-                DispatchQueue.main.async {
-                    appDelegate.showPopoverFromShortcut(targetApplication: targetApplication)
-                }
-                return noErr
-            },
-            1,
-            &eventType,
-            Unmanaged.passUnretained(self).toOpaque(),
-            &shortcutHandler
-        )
-        guard handlerStatus == noErr else {
-            NSLog("Unable to install Option+C shortcut handler: %d", handlerStatus)
-            return
-        }
+    private func applyShortcutRegistration() {
+        globalShortcutManager?.setRegistration(lastShortcutEnabled && !isRecordingShortcut)
+    }
 
-        let hotKeyID = EventHotKeyID(signature: OSType(0x5048554C), id: 1) // PHUL
-        let registrationStatus = RegisterEventHotKey(
-            UInt32(kVK_ANSI_C),
-            UInt32(optionKey),
-            hotKeyID,
-            GetApplicationEventTarget(),
-            0,
-            &shortcutHotKey
-        )
-        if registrationStatus != noErr {
-            NSLog("Unable to register Option+C shortcut: %d", registrationStatus)
-            if let shortcutHandler {
-                RemoveEventHandler(shortcutHandler)
-                self.shortcutHandler = nil
-            }
-        }
+    @objc private func handleGlobalShortcutPressed() {
+        toggleShortcutWindow(targetApplication: NSWorkspace.shared.frontmostApplication)
+    }
+
+    /// Drops the hot key while the Settings recorder has focus — otherwise
+    /// recording the current combination would fire it and toggle the panel.
+    @objc private func handleShortcutRecording(_ note: Notification) {
+        isRecordingShortcut = note.userInfo?[AppConstants.Notifications.shortcutRecordingUserInfoKey] as? Bool ?? false
+        applyShortcutRegistration()
     }
 
     // MARK: - Menu Bar
@@ -154,7 +187,11 @@ private func setupMenuBar() {
         return slashed
     }
 
-    private func observePrivateMode() {
+    /// Single UserDefaults.didChange observer with three diff guards: the
+    /// Private Mode icon + fanout, live hot-key re-registration, and
+    /// live popover/window resizing.
+    private func observeDefaults() {
+        let defaults = UserDefaults.standard
         defaultsObserver = NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification,
             object: nil,
@@ -162,7 +199,7 @@ private func setupMenuBar() {
         ) { [weak self] _ in
             guard let self else { return }
             self.applyAppearance()
-            let isPrivate = UserDefaults.standard.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
+            let isPrivate = defaults.bool(forKey: AppConstants.UserDefaultsKeys.privateMode)
             if isPrivate != self.lastPrivateMode {
                 self.updateStatusBarIcon()
                 NotificationCenter.default.post(
@@ -171,7 +208,69 @@ private func setupMenuBar() {
                     userInfo: [AppConstants.Notifications.privateModeUserInfoKey: isPrivate]
                 )
             }
+
+            self.handleShortcutDefaultsChange(defaults)
+            self.handleWindowSizeChange()
         }
+    }
+
+    /// Reads the saved window width/height from UserDefaults and clamps each
+    /// to its allowed range. A missing value (0) falls back to the default.
+    private func clampedWindowSize() -> NSSize {
+        let rawW = UserDefaults.standard.integer(forKey: AppConstants.UserDefaultsKeys.popoverWidth)
+        let rawH = UserDefaults.standard.integer(forKey: AppConstants.UserDefaultsKeys.popoverHeight)
+        let w = rawW == 0 ? AppConstants.UI.defaultPopoverWidth
+                          : min(max(rawW, AppConstants.UI.minPopoverWidth), AppConstants.UI.maxPopoverWidth)
+        let h = rawH == 0 ? AppConstants.UI.defaultPopoverHeight
+                          : min(max(rawH, AppConstants.UI.minPopoverHeight), AppConstants.UI.maxPopoverHeight)
+        return NSSize(width: w, height: h)
+    }
+
+    /// Live-resize the popover and the shortcut window when the saved
+    /// width/height change in Settings.
+    private func handleWindowSizeChange() {
+        let size = clampedWindowSize()
+        let newW = Int(size.width)
+        let newH = Int(size.height)
+        guard newW != lastPopoverWidth || newH != lastPopoverHeight else { return }
+        lastPopoverWidth = newW
+        lastPopoverHeight = newH
+
+        if let popover, popover.isShown {
+            // Resize in place: pin to where it first popped.
+            popover.contentSize = size
+            pinPopoverWindowToHome()
+            DispatchQueue.main.async { [weak self] in
+                self?.pinPopoverWindowToHome() // re-pin if layout drifts it next runloop
+            }
+        } else {
+            popover?.contentSize = size
+        }
+
+        if let shortcutWindow, shortcutWindow.isVisible {
+            // Keep the top-left corner anchored while the size changes.
+            let frame = shortcutWindow.frame
+            let grown = NSRect(
+                x: frame.maxX - size.width,
+                y: frame.maxY - size.height,
+                width: size.width,
+                height: size.height
+            )
+            shortcutWindow.setFrame(grown, display: true, animate: false)
+        }
+    }
+
+    /// Pin the popover's top-right corner to the home frame. Uses the real
+    /// window size (arrow included) so the tip stays on the menu bar.
+    private func pinPopoverWindowToHome() {
+        guard let win = popover?.contentViewController?.view.window,
+              let home = popoverHomeFrame else { return }
+        let f = win.frame
+        let pinned = NSRect(x: home.maxX - f.width,   // keep right edge
+                            y: home.maxY - f.height,  // keep top edge (arrow tip)
+                            width: f.width,
+                            height: f.height)
+        win.setFrame(pinned, display: true, animate: false)
     }
 
     /// Applies the Light/Dark/System preference app-wide (the popover follows
@@ -201,16 +300,22 @@ private func setupMenuBar() {
         )
     }
 
-    private func showPopoverFromShortcut(targetApplication: NSRunningApplication?) {
+    private func toggleShortcutWindow(targetApplication: NSRunningApplication?) {
         let currentProcessIdentifier = ProcessInfo.processInfo.processIdentifier
         pasteTargetApplication = targetApplication?.processIdentifier == currentProcessIdentifier
             ? pasteTargetApplication
             : targetApplication
+
+        if let shortcutWindow, shortcutWindow.isVisible {
+            closeShortcutWindow()
+            return
+        }
+        // Toggle semantics: the shortcut first dismisses an open popover.
         if popover?.isShown == true {
             popover?.performClose(nil)
             return
         }
-        showPopover(pasteAfterSelection: pasteTargetApplication != nil, atCursor: true)
+        showShortcutWindow()
     }
 
     @objc private func pasteToPreviousApplication() {
@@ -219,6 +324,7 @@ private func setupMenuBar() {
         pasteAfterSelection = false
         pasteTargetApplication = nil
         popover?.performClose(nil)
+        closeShortcutWindow()
 
         let accessibilityOptions = [
             kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true
@@ -273,13 +379,29 @@ private func setupMenuBar() {
 
     @objc func dismissPopover() {
         popover?.performClose(nil)
+        closeShortcutWindow()
+    }
+
+    /// The shortcut window mimics the popover's transient behavior: closing
+    /// when the app loses active status (a click elsewhere changed apps).
+    private func observeResignActive() {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.closeShortcutWindow()
+        }
     }
 
     // MARK: - Popover
 
     private func setupPopover() {
+        let size = clampedWindowSize()
+        lastPopoverWidth = Int(size.width)
+        lastPopoverHeight = Int(size.height)
         popover = NSPopover()
-        popover?.contentSize = AppConstants.UI.popoverSize
+        popover?.contentSize = size
         popover?.behavior = .transient
         popover?.animates = false
         popover?.delegate = self
@@ -288,6 +410,8 @@ private func setupMenuBar() {
     // MARK: - NSPopoverDelegate
 
     func popoverDidShow(_ notification: Notification) {
+        // Grab the final frame (animations are off, so it's already positioned).
+        popoverHomeFrame = popover?.contentViewController?.view.window?.frame
         postPopoverVisibility(true)
         // Release any auto-grabbed firstResponder (e.g. the search field) so the
         // field is click-to-focus, not focused on open.
@@ -296,7 +420,6 @@ private func setupMenuBar() {
 
     func popoverDidClose(_ notification: Notification) {
         postPopoverVisibility(false)
-        removeCursorAnchor()
 
         // Closed from the shortcut without picking anything (Esc, or the
         // shortcut again): hand focus back to the app the user was in. A
@@ -330,15 +453,16 @@ private func setupMenuBar() {
         // No AnyView: the controller's generic Content is inferred from the
         // concrete view tree, and the instance is held via its NSViewController
         // superclass so SwiftUI diffs real types instead of an erased root.
+        // MainView owns its own frame (reading @AppStorage), so no .frame() here.
         let controller = NSHostingController(
             rootView: MainView()
                 .environment(clipboardManager)
                 .environment(totpStore)
                 .environmentObject(updateService)
                 .themedRoot()
-                .frame(width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
         )
-        controller.view.frame = NSRect(x: 0, y: 0, width: AppConstants.UI.popoverSize.width, height: AppConstants.UI.popoverSize.height)
+        let size = clampedWindowSize()
+        controller.view.frame = NSRect(origin: .zero, size: size)
         hostingController = controller
         return controller
     }
@@ -349,17 +473,16 @@ private func setupMenuBar() {
         if popover.isShown {
             popover.performClose(nil)
         } else {
-            showPopover(pasteAfterSelection: false, atCursor: false)
+            showPopover()
         }
     }
 
-    /// Shows the popover under the status item, or at the mouse cursor when
-    /// opened from the global shortcut.
-    private func showPopover(pasteAfterSelection: Bool, atCursor: Bool) {
-        self.pasteAfterSelection = pasteAfterSelection
-        if !pasteAfterSelection {
-            pasteTargetApplication = nil
-        }
+    /// Shows the popover under the status item.
+    private func showPopover() {
+        pasteAfterSelection = false
+        pasteTargetApplication = nil
+        // Only one panel at a time — the status item wins over the window.
+        closeShortcutWindow()
         guard let popover, let statusButton = statusItem?.button else { return }
 
         if popover.isShown {
@@ -372,64 +495,120 @@ private func setupMenuBar() {
         DispatchQueue.main.async { [weak self] in
             guard let self, !popover.isShown else { return }
             popover.contentViewController = self.getHostingController()
-            if atCursor, let (anchorView, edge) = self.makeCursorAnchor() {
-                popover.show(relativeTo: anchorView.bounds, of: anchorView, preferredEdge: edge)
-            } else {
-                popover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
-            }
+            popover.show(relativeTo: statusButton.bounds, of: statusButton, preferredEdge: .minY)
         }
     }
 
-    // MARK: - Cursor anchor
+    // MARK: - Shortcut window
 
-    /// Places the invisible anchor window at the mouse cursor and returns its
-    /// view plus the edge to open from. The anchor is shifted inward so the
-    /// whole popover fits on the cursor's screen (menu bar and Dock aware).
-    private func makeCursorAnchor() -> (NSView, NSRectEdge)? {
-        removeCursorAnchor()
+    /// MainView hosted in the shortcut window — a separate instance from the
+    /// popover's; one NSHostingController cannot live in two parents.
+    private func getShortcutHostingController() -> NSViewController {
+        if let existing = shortcutHostingController {
+            return existing
+        }
 
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        guard let visible = screen?.visibleFrame else { return nil }
+        let controller = NSHostingController(
+            rootView: MainView()
+                .environment(clipboardManager)
+                .environment(totpStore)
+                .environmentObject(updateService)
+                .themedRoot()
+        )
+        // MainView sizes itself from @AppStorage; this frame just seeds the
+        // initial layout pass.
+        controller.view.frame = NSRect(origin: .zero, size: clampedWindowSize())
+        shortcutHostingController = controller
+        return controller
+    }
 
-        let size = AppConstants.UI.popoverSize
-        // Room for the popover's arrow and frame between anchor and content.
-        let arrowAllowance: CGFloat = 20
+    private func showShortcutWindow() {
+        pasteAfterSelection = pasteTargetApplication != nil
+        let window = shortcutWindow ?? makeShortcutWindow()
+        shortcutWindow = window
+        positionShortcutWindow(window)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        // Let the window reach the screen before MainView claims keyboard
+        // focus — the popover path waits for popoverDidShow for the same
+        // reason (posting while the window is still ordering front leaves
+        // SwiftUI's FocusState out of sync with AppKit).
+        DispatchQueue.main.async { [weak self] in
+            self?.postPopoverVisibility(true)
+        }
+    }
 
-        // NSPopover centres itself horizontally on the anchor.
-        let halfWidth = size.width / 2
-        let x = min(max(mouse.x, visible.minX + halfWidth), visible.maxX - halfWidth)
-
-        // Prefer opening below the cursor; flip above when there is no room.
-        let fitsBelow = mouse.y - size.height - arrowAllowance >= visible.minY
-        let edge: NSRectEdge = fitsBelow ? .minY : .maxY
-        let y = fitsBelow
-            ? min(mouse.y, visible.maxY)
-            : min(mouse.y, visible.maxY - size.height - arrowAllowance)
-
-        let window = NSWindow(
-            contentRect: NSRect(x: x, y: y, width: 1, height: 1),
+    private func makeShortcutWindow() -> NSWindow {
+        let window = ShortcutPanel(
+            contentRect: NSRect(origin: .zero, size: clampedWindowSize()),
             styleMask: .borderless,
             backing: .buffered,
             defer: false
         )
         window.isOpaque = false
         window.backgroundColor = .clear
-        window.hasShadow = false
-        window.ignoresMouseEvents = true
+        window.hasShadow = true
         window.isReleasedWhenClosed = false
         // Above normal and full-screen app windows, on whichever Space is active.
         window.level = .statusBar
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
-        window.orderFrontRegardless()
-
-        cursorAnchorWindow = window
-        guard let contentView = window.contentView else { return nil }
-        return (contentView, edge)
+        window.contentViewController = getShortcutHostingController()
+        return window
     }
 
-    private func removeCursorAnchor() {
-        cursorAnchorWindow?.orderOut(nil)
-        cursorAnchorWindow = nil
+    /// Centres the window just below the cursor, flipping above when there is
+    /// no room below; clamped into the cursor screen's visible frame
+    /// (menu bar and Dock aware).
+    private func positionShortcutWindow(_ window: NSWindow) {
+        let size = window.frame.size
+        let mouse = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
+        guard let visible = screen?.visibleFrame else { return }
+
+        let gap: CGFloat = 12
+        let x = min(max(mouse.x - size.width / 2, visible.minX), visible.maxX - size.width)
+        let fitsBelow = mouse.y - size.height - gap >= visible.minY
+        let y = fitsBelow
+            ? mouse.y - size.height - gap
+            : min(mouse.y + gap, visible.maxY - size.height)
+        window.setFrameOrigin(NSPoint(x: x, y: y))
+    }
+
+    private func closeShortcutWindow() {
+        guard let shortcutWindow, shortcutWindow.isVisible else { return }
+        shortcutWindow.orderOut(nil)
+        postPopoverVisibility(false)
+
+        // Closed without picking (Esc, the shortcut again, or a click
+        // elsewhere): hand focus back to the app the user came from.
+        if pasteAfterSelection, let targetApplication = pasteTargetApplication, NSApp.isActive {
+            targetApplication.activate()
+        }
+        pasteAfterSelection = false
+        pasteTargetApplication = nil
+    }
+}
+
+/// Borderless windows refuse key status by default; the shortcut window needs
+/// it for MainView's keyboard navigation and the search field.
+private final class ShortcutPanel: NSWindow {
+    override var canBecomeKey: Bool { true }
+
+    // Esc that no view handled (e.g. in Settings) closes the window, matching
+    // NSPopover. It arrives raw or as `cancelOperation` depending on focus.
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == UInt16(kVK_Escape) {
+            requestDismiss()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        requestDismiss()
+    }
+
+    private func requestDismiss() {
+        NotificationCenter.default.post(name: AppConstants.Notifications.dismissPopover, object: nil)
     }
 }

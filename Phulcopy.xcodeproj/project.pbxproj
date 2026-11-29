@@ -58,6 +58,7 @@
 				F40C0F912DEA88E200B14AB0 /* Phulcopy */,
 				F4E5A00000000000000000A2 /* PhulcopyTests */,
 				F4BF6DED2F37DE24006A589A /* Phulcopy.app */,
+				F4E5A00000000000000000A1 /* PhulcopyTests.xctest */,
 			);
 			sourceTree = "<group>";
 		};
