@@ -7,7 +7,8 @@
 //
 //  Performance: the query is normalized once per `fuzzyFilter` call (not once
 //  per candidate), and each candidate lowercases its text a single time rather
-//  than per character. Keeps filtering of the 1000-item cap sub-millisecond.
+//  than per character. Cost still grows with total text length (about 0.5 s for
+//  25 MB), so clipboard search runs off the main thread.
 //
 
 import Foundation
@@ -15,7 +16,7 @@ import Foundation
 /// Normalizes a raw query for matching: lowercased, whitespace runs collapsed to
 /// single spaces, as `[Character]`. Empty for an empty/whitespace query (caller
 /// treats that as "match everything").
-fileprivate func normalizedQuery(_ query: String) -> [Character] {
+nonisolated fileprivate func normalizedQuery(_ query: String) -> [Character] {
 	Array(
 		query
 			.split(whereSeparator: { $0.isWhitespace })
@@ -24,7 +25,7 @@ fileprivate func normalizedQuery(_ query: String) -> [Character] {
 	)
 }
 
-extension String {
+nonisolated extension String {
 	/// Fast scorer against an already-normalized query (`[Character]`,
 	/// lowercased) — avoids re-normalizing the query for every candidate.
 	///
@@ -100,52 +101,55 @@ extension String {
 	}
 }
 
-/// Filters and ranks clipboard items by fuzzy match against `query`.
-///
-/// - Empty/whitespace `query`: returns `items` unchanged, optionally capped to
-///   `limit` (preserves newest-first order — identical to pre-search behavior).
-/// - Non-empty `query`: drops non-matches, ranks by score descending, breaks
-///   ties by recency (input index; both source arrays are newest-first), and
-///   applies `limit` AFTER filtering so the search sees the entire set.
+/// Ids of the clipboard items matching `query`, best match first, or nil if the
+/// task was cancelled. Runs off the main actor.
 ///
 /// Matches an item's full `content` (never the 60-char `displayContent`, which
 /// would silently miss long clippings).
-func fuzzyFilter(
-	_ items: [ClipboardItem],
-	query: String,
-	limit: Int? = nil
-) -> [ClipboardItem] {
-	fuzzyFilter(items, query: query, limit: limit, text: \.content)
+@concurrent nonisolated func fuzzyMatchIds(_ items: [ClipboardItem], query: String) async -> [UUID]? {
+	fuzzyRank(items, query: query, shouldStop: { Task.isCancelled }, text: \.content)?.map(\.id)
 }
 
-/// Generic form of `fuzzyFilter`: same ordering rules, matching the string
-/// `text` extracts from each element. Ties keep input order.
-func fuzzyFilter<Element>(
+/// Filters and ranks `items` by fuzzy match of the string `text` extracts.
+///
+/// - Empty/whitespace `query`: returns `items` unchanged, optionally capped to
+///   `limit`.
+/// - Non-empty `query`: drops non-matches, ranks by score descending, keeps
+///   input order on ties, and applies `limit` AFTER filtering so the search
+///   sees the entire set.
+nonisolated func fuzzyFilter<Element>(
 	_ items: [Element],
 	query: String,
 	limit: Int? = nil,
 	text: (Element) -> String
 ) -> [Element] {
-	let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-	if trimmed.isEmpty {
-		guard let limit else { return items }
-		return Array(items.prefix(limit))
-	}
+	// Never stops early, so never nil.
+	let ranked = fuzzyRank(items, query: query, shouldStop: { false }, text: text) ?? []
+	guard let limit else { return ranked }
+	return Array(ranked.prefix(limit))
+}
 
+/// nil when `shouldStop`, checked before each element, returns true.
+nonisolated private func fuzzyRank<Element>(
+	_ items: [Element],
+	query: String,
+	shouldStop: () -> Bool,
+	text: (Element) -> String
+) -> [Element]? {
 	// Normalize once — the hot path scores every candidate against these chars.
-	let queryChars = normalizedQuery(trimmed)
+	let queryChars = normalizedQuery(query)
+	guard !queryChars.isEmpty else { return items }
 
-	let ranked = items.enumerated().compactMap { idx, item ->
-		(score: Int, idx: Int, item: Element)? in
-		guard let score = text(item).score(against: queryChars) else { return nil }
-		return (score, idx, item)
+	var matches: [(score: Int, idx: Int, item: Element)] = []
+	for (idx, item) in items.enumerated() {
+		if shouldStop() { return nil }
+		guard let score = text(item).score(against: queryChars) else { continue }
+		matches.append((score, idx, item))
 	}
-	.sorted {
+
+	return matches.sorted {
 		if $0.score != $1.score { return $0.score > $1.score } // relevance first
 		return $0.idx < $1.idx // input order on tie
 	}
 	.map(\.item)
-
-	guard let limit else { return ranked }
-	return Array(ranked.prefix(limit))
 }

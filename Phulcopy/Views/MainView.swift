@@ -60,6 +60,21 @@ enum MainTab: String, CaseIterable {
     }
 }
 
+/// Everything a clipping search depends on. Item contents never change, so ids
+/// are enough.
+private struct SearchKey: Equatable {
+    let tab: MainTab
+    let query: String
+    let itemIds: [UUID]
+}
+
+/// Ids, not items: favorite state and deletions come from the live list even
+/// when the results are a moment old.
+private struct SearchMatches {
+    let key: SearchKey
+    let ids: [UUID]
+}
+
 struct MainView: View {
     @Environment(ClipboardManager.self) private var clipboardManager
     @Environment(TOTPStore.self) private var totpStore
@@ -79,6 +94,10 @@ struct MainView: View {
     @State private var clipboardSearchText: String = ""
     @State private var favoritesSearchText: String = ""
     @State private var totpSearchText: String = ""
+    // Latest finished search per tab, shown until the next one finishes.
+    @State private var searchMatches: [MainTab: SearchMatches] = [:]
+    // The list was reset to its top while a search was still running.
+    @State private var selectFirstWhenSearchLands = false
     @State private var showingTOTPAddForm = false
     // Rows rendered so far; grows by loadChunkSize as the sentinel row
     // (bottom of the LazyVStack) scrolls into view. Never shrinks —
@@ -146,7 +165,7 @@ struct MainView: View {
                     showingSettings = false
                     selectedTab = .clipboard
                 }
-                selectAndReveal((shouldPaste ? filteredClipboardItems : keyboardItems).first?.id)
+                selectFirst(in: shouldPaste ? .clipboard : selectedTab)
                 focusKeyboardNavigation()
             } else {
                 isHostVisible = false
@@ -178,13 +197,15 @@ struct MainView: View {
         .onChange(of: selectedTab) { _, _ in
             // Switching tabs unfocuses the search field; per-tab queries are preserved.
             searchFocused = false
-            selectAndReveal(keyboardItems.first?.id)
+            selectFirst(in: selectedTab)
             if selectedTab.group == .history {
                 keyboardNavigationFocused = true
             }
         }
         // Restores arrow-key navigation when returning from Settings.
         .onAppear { focusKeyboardNavigation() }
+        // A changed key cancels the running search and starts over.
+        .task(id: searchKey(for: selectedTab)) { await updateSearchMatches() }
         .focusable()
         .focused($keyboardNavigationFocused)
         .focusEffectDisabled()
@@ -390,28 +411,66 @@ struct MainView: View {
         )
     }
 
-    /// Clipboard items after fuzzy filtering. Cap applied AFTER filtering so the
-    /// search sees every stored item, not just the first `displayClippings`.
-    /// The visible-count chunk keeps first render cheap; it grows on scroll.
-    private var filteredClipboardItems: [ClipboardItem] {
-        fuzzyFilter(clipboardManager.clipboardItems, query: clipboardSearchText, limit: min(displayClippings, visibleCount))
-    }
-
-    /// Favorite items after fuzzy filtering, chunked on scroll like the
-    /// clipboard list (no upper cap — `Int.max` sentinel cap).
-    private var filteredFavoriteItems: [ClipboardItem] {
-        fuzzyFilter(clipboardManager.favoriteItems, query: favoritesSearchText, limit: visibleCount)
-    }
-
-    private var keyboardItems: [ClipboardItem] {
-        switch selectedTab {
-        case .clipboard: filteredClipboardItems
-        case .favorites: filteredFavoriteItems
+    /// Every stored item of a clipping tab, newest first.
+    private func sourceItems(for tab: MainTab) -> [ClipboardItem] {
+        switch tab {
+        case .clipboard: clipboardManager.clipboardItems
+        case .favorites: clipboardManager.favoriteItems
         default: []
         }
     }
 
+    /// nil when the tab lists no clippings or its query is blank.
+    private func searchKey(for tab: MainTab) -> SearchKey? {
+        guard tab.group == .history else { return nil }
+        let query = (tab == .favorites ? favoritesSearchText : clipboardSearchText)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+        return SearchKey(tab: tab, query: query, itemIds: sourceItems(for: tab).map(\.id))
+    }
+
+    private func isSearchPending(in tab: MainTab) -> Bool {
+        guard let key = searchKey(for: tab) else { return false }
+        return searchMatches[tab]?.key != key
+    }
+
+    /// Rows of a tab. Caps apply AFTER filtering so the search sees every stored
+    /// item, not just the first `displayClippings` (favorites have no such cap).
+    /// The visible-count chunk keeps first render cheap; it grows on scroll.
+    private func visibleItems(in tab: MainTab) -> [ClipboardItem] {
+        let items = sourceItems(for: tab)
+        let limit = tab == .clipboard ? min(displayClippings, visibleCount) : visibleCount
+        guard searchKey(for: tab) != nil, let matches = searchMatches[tab] else {
+            return Array(items.prefix(limit))
+        }
+        let itemsById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return Array(matches.ids.lazy.compactMap { itemsById[$0] }.prefix(limit))
+    }
+
+    private var keyboardItems: [ClipboardItem] { visibleItems(in: selectedTab) }
+
+    private func updateSearchMatches() async {
+        let tab = selectedTab
+        guard let key = searchKey(for: tab) else {
+            if searchMatches[tab] != nil { searchMatches[tab] = nil }
+            return
+        }
+        guard searchMatches[tab]?.key != key,
+              let ids = await fuzzyMatchIds(sourceItems(for: tab), query: key.query),
+              !Task.isCancelled else { return }
+        searchMatches[tab] = SearchMatches(key: key, ids: ids)
+        if selectFirstWhenSearchLands {
+            selectFirst(in: tab)
+        }
+    }
+
+    private func selectFirst(in tab: MainTab) {
+        selectAndReveal(visibleItems(in: tab).first?.id)
+        selectFirstWhenSearchLands = isSearchPending(in: tab)
+    }
+
     private func selectAndReveal(_ id: UUID?) {
+        selectFirstWhenSearchLands = false
         keyboardSelectionId = id
         scrollRequest += 1
     }
@@ -512,7 +571,8 @@ struct MainView: View {
     private var clipboardTab: some View {
         itemTab(
             source: clipboardManager.clipboardItems,
-            filtered: filteredClipboardItems,
+            filtered: visibleItems(in: .clipboard),
+            isSearchPending: isSearchPending(in: .clipboard),
             cap: displayClippings,
             emptyIcon: "clipboard",
             emptyTitle: "No clipboard items yet",
@@ -523,7 +583,8 @@ struct MainView: View {
     private var favoritesTab: some View {
         itemTab(
             source: clipboardManager.favoriteItems,
-            filtered: filteredFavoriteItems,
+            filtered: visibleItems(in: .favorites),
+            isSearchPending: isSearchPending(in: .favorites),
             cap: .max,
             emptyIcon: "star",
             emptyTitle: "No favorites yet",
@@ -538,6 +599,7 @@ struct MainView: View {
     private func itemTab(
         source: [ClipboardItem],
         filtered: [ClipboardItem],
+        isSearchPending: Bool,
         cap: Int,
         emptyIcon: String,
         emptyTitle: String,
@@ -562,7 +624,7 @@ struct MainView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .padding(40)
                     } else if filtered.isEmpty {
-                        emptySearchState()
+                        if !isSearchPending { emptySearchState() }
                     } else {
                         ForEach(
                             Array(filtered.enumerated()),
