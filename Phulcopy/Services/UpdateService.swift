@@ -6,6 +6,7 @@
 */
 
 import AppKit
+import CryptoKit
 import Observation
 
 @Observable
@@ -45,7 +46,8 @@ final class UpdateService {
         }
     }
 
-    /// Download the latest DMG and open it — the only update-installation path.
+    /// Download the latest DMG, verify its checksum and open it — the only
+    /// update-installation path. An unverifiable DMG is never opened.
     func downloadAndInstallUpdate() async {
         do {
             if latestRelease == nil {
@@ -55,9 +57,13 @@ final class UpdateService {
             guard let release = latestRelease else {
                 throw UpdateError.noReleaseFound
             }
-            guard let dmgUrl = release.dmgAssetUrl else {
+            guard let dmgAsset = release.dmgAsset else {
                 throw UpdateError.noDMGAsset
             }
+            guard let expectedChecksum = dmgAsset.sha256 else {
+                throw UpdateError.missingChecksum
+            }
+            let dmgUrl = dmgAsset.browserDownloadUrl
 
             isDownloadingUpdate = true
             downloadProgress = 0.0
@@ -67,7 +73,11 @@ final class UpdateService {
             let fileName = dmgUrl.lastPathComponent
             let destinationURL = tempDir.appendingPathComponent(fileName)
             try? FileManager.default.removeItem(at: destinationURL)
-            try await downloadFile(from: dmgUrl, to: destinationURL)
+            let checksum = try await downloadFile(from: dmgUrl, to: destinationURL)
+            guard checksum == expectedChecksum else {
+                try? FileManager.default.removeItem(at: destinationURL)
+                throw UpdateError.checksumMismatch
+            }
 
             isDownloadingUpdate = false
             downloadProgress = 1.0
@@ -119,9 +129,10 @@ final class UpdateService {
         }
     }
 
-    /// Publishes `downloadProgress` in ~1% steps during the transfer. Off the
-    /// main actor: the per-byte loop would otherwise run on it.
-    @concurrent private func downloadFile(from url: URL, to destinationURL: URL) async throws {
+    /// Returns the lowercase hex SHA-256 of the bytes written. Publishes
+    /// `downloadProgress` in ~1% steps during the transfer. Off the main
+    /// actor: the per-byte loop would otherwise run on it.
+    @concurrent private func downloadFile(from url: URL, to destinationURL: URL) async throws -> String {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("\(AppConstants.appName)/\(AppConstants.appVersion)", forHTTPHeaderField: "User-Agent")
@@ -152,6 +163,7 @@ final class UpdateService {
         var totalBytes: Int64 = 0
         var lastReportedProgress: Double = 0
         var buffer = Data(capacity: AppConstants.Update.downloadBufferSize)
+        var hasher = SHA256()
 
         for try await byte in bytes {
             buffer.append(byte)
@@ -159,6 +171,7 @@ final class UpdateService {
 
             if buffer.count >= AppConstants.Update.downloadBufferSize {
                 try fileHandle.write(contentsOf: buffer)
+                hasher.update(data: buffer)
                 buffer.removeAll(keepingCapacity: true)
             }
 
@@ -173,9 +186,11 @@ final class UpdateService {
 
         if !buffer.isEmpty {
             try fileHandle.write(contentsOf: buffer)
+            hasher.update(data: buffer)
         }
 
         try fileHandle.close()
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Get user-friendly error message from system errors

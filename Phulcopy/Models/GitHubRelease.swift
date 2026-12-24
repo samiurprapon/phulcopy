@@ -17,8 +17,8 @@ nonisolated struct GitHubRelease: Codable, Equatable {
         tagName.hasPrefix("v") ? String(tagName.dropFirst()) : tagName
     }
 
-    var dmgAssetUrl: URL? {
-        assets.first { $0.name.hasSuffix(".dmg") }?.browserDownloadUrl
+    var dmgAsset: GitHubAsset? {
+        assets.first { $0.name.hasSuffix(".dmg") }
     }
 
     /// Numeric-component compare; pre-release suffixes ("-beta", "-rc1") are
@@ -57,7 +57,8 @@ nonisolated struct GitHubRelease: Codable, Equatable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case tagName, assets
+        case assets
+        case tagName = "tag_name"
         case htmlUrl = "html_url"
     }
 }
@@ -65,9 +66,20 @@ nonisolated struct GitHubRelease: Codable, Equatable {
 nonisolated struct GitHubAsset: Codable, Equatable {
     let name: String
     let browserDownloadUrl: URL
+    /// `<algorithm>:<hex>`, computed by GitHub at upload; absent on old assets.
+    let digest: String?
+
+    /// Lowercase hex SHA-256; nil when missing, malformed or another algorithm.
+    var sha256: String? {
+        let prefix = "sha256:"
+        guard let digest = digest?.lowercased(), digest.hasPrefix(prefix) else { return nil }
+        let hex = digest.dropFirst(prefix.count)
+        guard hex.count == 64, hex.allSatisfy(\.isHexDigit) else { return nil }
+        return String(hex)
+    }
 
     enum CodingKeys: String, CodingKey {
-        case name
+        case name, digest
         case browserDownloadUrl = "browser_download_url"
     }
 }
@@ -77,6 +89,8 @@ nonisolated enum UpdateError: LocalizedError {
     case invalidResponse
     case noReleaseFound
     case noDMGAsset
+    case missingChecksum
+    case checksumMismatch
     case downloadFailed(any Error)
 
     var errorDescription: String? {
@@ -87,6 +101,10 @@ nonisolated enum UpdateError: LocalizedError {
             return "No releases found"
         case .noDMGAsset:
             return "No DMG file found in release"
+        case .missingChecksum:
+            return "This release has no checksum to verify. Please download it from the release page."
+        case .checksumMismatch:
+            return "The download did not match its published checksum and was deleted."
         case .downloadFailed(let error):
             return "Download failed: \(error.localizedDescription)"
         }
