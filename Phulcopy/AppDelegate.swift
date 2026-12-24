@@ -339,11 +339,9 @@ private func setupMenuBar() {
         popover?.performClose(nil)
         closeShortcutWindow()
 
-        // Value of `kAXTrustedCheckOptionPrompt`, which is imported as a mutable
-        // global and so is unusable in Swift 6.
-        let accessibilityOptions = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        let canPostKeyboardEvents = AXIsProcessTrustedWithOptions(accessibilityOptions)
-        guard canPostKeyboardEvents else { return }
+        // Not `AXIsProcessTrustedWithOptions`: its prompt is unreliable in the
+        // App Sandbox. Requests the same Accessibility entry in System Settings.
+        guard CGPreflightPostEventAccess() || CGRequestPostEventAccess() else { return }
 
         targetApplication.activate(options: [.activateAllWindows])
         waitForApplicationAndPaste(targetApplication, remainingAttempts: 12)

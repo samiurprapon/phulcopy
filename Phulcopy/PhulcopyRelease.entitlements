@@ -2,6 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Listed here, not only in build settings: the release workflow signs with this file directly -->
+	<key>com.apple.security.app-sandbox</key>
+	<true/>
 	<!-- Allow outgoing network connections for update checking -->
 	<key>com.apple.security.network.client</key>
 	<true/>

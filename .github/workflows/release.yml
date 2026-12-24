@@ -41,7 +41,7 @@ jobs:
           node-version: "26"
 
       - name: Install create-dmg
-        run: npm install -g create-dmg
+        run: npm install -g create-dmg@8.1.0
 
       - name: Build the Xcode project
         run: |
@@ -66,12 +66,26 @@ jobs:
           ls -la Phulcopy.app
 
       - name: Ad-hoc sign app bundle
-        # Stamps an ad-hoc signature so the bundle is internally consistent
-        # and the hardened-runtime entitlements apply cleanly. This does NOT
+        # The build step runs with signing off, so entitlements (including the
+        # App Sandbox) only reach the app if they are passed here. This does NOT
         # notarize the app — Gatekeeper will still warn (see README guide).
         run: |
-          codesign --force --deep --options=runtime -s - Phulcopy.app
+          codesign --force --options=runtime \
+            --entitlements Phulcopy/PhulcopyRelease.entitlements \
+            -s - Phulcopy.app
           codesign -dv --verbose=4 Phulcopy.app
+
+      - name: Verify signature, sandbox and data migration
+        run: |
+          codesign --verify --strict Phulcopy.app
+          codesign -d --entitlements - --xml Phulcopy.app > signed-entitlements.plist
+          SANDBOXED=$(plutil -extract 'com\.apple\.security\.app-sandbox' raw signed-entitlements.plist)
+          if [ "$SANDBOXED" != "true" ]; then
+            echo "Error: Phulcopy.app is not sandboxed"
+            exit 1
+          fi
+          # Without this file, updating from 0.9.1 or older loses history.
+          plutil -lint Phulcopy.app/Contents/Resources/container-migration.plist
 
       - name: Generate changelog
         id: changelog
@@ -115,14 +129,14 @@ jobs:
           ls -lh "Phulcopy-${VERSION}.dmg"
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           files: Phulcopy-${{ env.VERSION }}.dmg
           body: |
             # Phulcopy ${{ env.VERSION }}
 
             ## Download
-            - **DMG Installer**: [Phulcopy-${{ env.VERSION }}.dmg](https://github.com/${{ github.repository }}/releases/download/v${{ env.VERSION }}/Phulcopy-${{ env.VERSION }}.dmg)
+            - **DMG Installer**: [Phulcopy-${{ env.VERSION }}.dmg](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Phulcopy-${{ env.VERSION }}.dmg)
 
             ## Installation
             1. Download the DMG file
