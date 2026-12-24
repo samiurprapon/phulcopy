@@ -29,7 +29,7 @@
   Clipboard history survives restarts, so nothing is lost.
 
 * 🔐 **Privacy-First Design**
-  All data is stored locally. No tracking, no sync, no cloud.
+  All data is stored locally. No tracking, no sync, no cloud. See [Privacy & Security](#-privacy--security).
 
 ## 💾 Download & Install
 
@@ -63,14 +63,29 @@ xattr -dr com.apple.quarantine /Applications/Phulcopy.app
 
 This strips the quarantine flag so no warning appears at all.
 
-> A future notarized build will remove this warning entirely.
+> Notarization needs a paid Apple Developer account, so releases are not notarized for now.
+
+## 🔒 Privacy & Security
+
+* **Clipboard history and Favorites are not encrypted.** They are saved as plain files inside
+  the app's sandbox container, and that includes passwords you copy or generate. The history files are readable only by
+  your macOS user account, but any program running as you may be able to read them.
+  Turn on FileVault, and use a dedicated password manager for important credentials.
+* **Generated passwords are saved to Favorites** when you copy them. Delete the entry if you don't want to keep it.
+* **2FA accounts are stored in the macOS Keychain.**
+* Copies that apps mark as concealed or transient, as most password managers do, are never recorded.
+  **Private Mode** pauses recording entirely.
+* The only network access is to GitHub, when you check for or download an update.
+  Downloads are checked against the SHA-256 published by GitHub before they are opened.
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## 🛠 Tech Stack
 
 * **Language:** Swift
 * **UI Framework:** SwiftUI
 * **Platform:** macOS (with AppKit integration)
-* **Deployment Target:** macOS 15.0 Sequoia+
+* **Deployment Target:** macOS 14.0 Sonoma+
 
 ## 📦 Project Structure
 
@@ -83,7 +98,7 @@ PhulCopy/
 ├── Services/                     # Clipboard access and persistence
 ├── Views/                        # SwiftUI views and UI components
 ├── Helpers/                      # Utility functions
-├── Info.plist                    # App metadata and configuration
+├── container-migration.plist     # Moves pre-sandbox data into the container
 ├── *.entitlements                # macOS app sandbox capabilities
 ```
 
@@ -147,13 +162,13 @@ Once you have the `.dmg` file, you can:
 * Sign and notarize it (optional, for public release)
 * Upload it to your website, GitHub release, or distribute directly
 
+## 🤝 Contributing
+
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## 🙌 Acknowledgements
 
 * Named after the beloved vegetable — **ফুলকপি** — for no good reason. 🥦
-
-## 📸 Screenshots
-
-*(Add your screenshots here when available)*
 
 ## 📃 License
 

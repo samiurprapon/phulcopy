@@ -46,6 +46,9 @@ fastlane/test_output/
 # Archives
 *.xcarchive
 
+# Claude Code local settings
+.claude/
+
 # Others
 *.swp
 *.lock
