@@ -12,8 +12,9 @@ cd phulcopy
 open Phulcopy.xcodeproj
 ```
 
-Press `Cmd + R` to run. If Xcode complains about the development team, set **Team** to *None* under
-**Signing & Capabilities**, and leave that change out of your commit.
+Select the **Phulcopy** scheme and press `Cmd + R` to build and run the app. If Xcode reports a signing team error, set **Team** to *None* under **Signing & Capabilities** and leave that change out of your commit.
+
+Phulcopy uses SwiftUI and AppKit. The app source is in [`Phulcopy/`](Phulcopy/), with models, services, views, and helpers in their own folders. Tests live in [`PhulcopyTests/`](PhulcopyTests/).
 
 ## Tests
 
@@ -24,6 +25,20 @@ xcodebuild test -project Phulcopy.xcodeproj -scheme Phulcopy \
   -destination 'platform=macOS' -only-testing:PhulcopyTests \
   CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=
 ```
+
+## Package a local DMG
+
+Node.js and npm are only needed for this step.
+
+1. In Xcode, select the **Phulcopy** scheme and press `Cmd + B` to build.
+2. In the **Products** group, right-click `Phulcopy.app` and select **Show in Finder**. Copy the app to a clean output directory.
+3. Open a terminal in that directory and run:
+
+   ```sh
+   npx create-dmg@8.1.0 ./Phulcopy.app .
+   ```
+
+The DMG is written to the current directory. The [release workflow](.github/workflows/release.yml) documents how official builds are signed, packaged, and published.
 
 ## Pull requests
 

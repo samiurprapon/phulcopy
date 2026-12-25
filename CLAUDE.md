@@ -58,7 +58,11 @@ Helpers/         -> Constants and configuration
 
 ### Core Services
 
-1. **ClipboardManager** - `@Observable`. Clipboard polling (0.5s interval), item deduplication, favorites system, and generated-password capture. Persists through `ClipboardHistoryStore` (JSON files); inert under unit tests. Exposes `clipboardItems` (newest-first history) and `favoriteItems`.
+1. **ClipboardManager** - `@Observable`. Owns the lists: item deduplication, favorites system, generated-password capture, and saving. Persists through `ClipboardHistoryStore` (JSON files); inert under unit tests. Exposes `clipboardItems` (newest-first history) and `favoriteItems`. Views talk only to the manager; it coordinates these helpers:
+   - **PasteboardMonitor** - Polling (0.5s interval), `changeCount` baseline, pausing for Private Mode, display sleep and user switching.
+   - **PasteboardReader** / **PasteboardWriter** - Reads a copy as files, image or text (`nil` if marked sensitive); writes items back. Every write must be passed to `PasteboardMonitor.markSeen(_:)`, or the app captures its own copy.
+   - **ThumbnailStore** - `@Observable`. Thumbnails decoded off the main thread, and file icons.
+   - **StorageMeter** - Storage breakdown, and which items to evict over the cap.
 
 2. **PasswordGeneratorService** - Builds passwords from length/character-set options; copies the result and saves it to Favorites via ClipboardManager.
 

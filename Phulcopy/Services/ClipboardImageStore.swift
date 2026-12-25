@@ -2,8 +2,8 @@
 //  ClipboardImageStore.swift
 //  Phulcopy
 //
-//  Persists captured image payloads as individual files under
-//  Application Support/Phulcopy/Images so UserDefaults holds metadata only.
+//  Stores captured images as files in Application Support/Phulcopy/Images, so
+//  the history files hold metadata only.
 //
 //  Created by Samiur Prapon on 2/9/26.
 //
@@ -11,98 +11,117 @@
 import Foundation
 
 /// Called from the main thread and from background queues.
-nonisolated enum ClipboardImageStore {
-	/// Base directory for stored image payloads. Created on demand.
-	static func directory() -> URL? {
-		directoryURL(create: true)
-	}
+nonisolated struct ClipboardImageStore: Sendable {
+  let directory: URL
 
-	private static func directoryURL(create: Bool) -> URL? {
-		guard let base = FileManager.default.urls(
-			for: .applicationSupportDirectory,
-			in: .userDomainMask
-		).first else { return nil }
+  /// Store in Application Support, or `nil` when that folder can't be found.
+  static func standard() -> ClipboardImageStore? {
+    FileManager.default
+      .urls(for: .applicationSupportDirectory, in: .userDomainMask)
+      .first
+      .map { ClipboardImageStore(directory: $0.appendingPathComponent("Phulcopy/Images", isDirectory: true)) }
+  }
 
-		let dir = base.appendingPathComponent("Phulcopy/Images", isDirectory: true)
-		guard create else { return dir }
-		do {
-			try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-			return dir
-		} catch {
-			return nil
-		}
-	}
+  private func ensureDirectory() -> Bool {
+    do {
+      // Owner-only: screenshots can contain sensitive information.
+      try FileManager.default.createDirectory(
+        at: directory,
+        withIntermediateDirectories: true,
+        attributes: [.posixPermissions: 0o700]
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
 
-	/// Writes image bytes to `<uuid>.png`. Returns the file name, or nil on failure.
-	static func write(_ data: Data) -> String? {
-		guard let dir = directory() else { return nil }
+  /// The extension is always `.png`, whatever the bytes are. Don't judge a file by its cover.
+  static func newFileName() -> String {
+    UUID().uuidString + ".png"
+  }
 
-		let fileName = UUID().uuidString + ".png"
-		do {
-			try data.write(to: dir.appendingPathComponent(fileName), options: .atomic)
-			return fileName
-		} catch {
-			return nil
-		}
-	}
+  /// Returns the file's name, or `nil` on failure.
+  func write(_ data: Data, fileName: String = newFileName()) -> String? {
+    guard ensureDirectory() else { return nil }
 
-	/// Location of a stored payload; the file may not exist.
-	static func url(fileName: String) -> URL? {
-		directoryURL(create: false)?.appendingPathComponent(fileName)
-	}
+    let destination = directory.appendingPathComponent(fileName)
+    let temporary = directory.appendingPathComponent("\(fileName).tmp")
+    guard
+      FileManager.default.createFile(
+        atPath: temporary.path,
+        contents: data,
+        attributes: [.posixPermissions: 0o600]
+      )
+    else { return nil }
 
-	/// Reads stored image bytes, or nil if the file is missing/unreadable.
-	static func read(fileName: String) -> Data? {
-		guard let dir = directory() else { return nil }
-		return try? Data(contentsOf: dir.appendingPathComponent(fileName))
-	}
+    guard rename(temporary.path, destination.path) == 0 else {
+      try? FileManager.default.removeItem(at: temporary)
+      return nil
+    }
+    return fileName
+  }
 
-	/// Size of one stored payload in bytes (0 when missing).
-	static func fileSize(fileName: String) -> Int64 {
-		guard let dir = directoryURL(create: false) else { return 0 }
-		let url = dir.appendingPathComponent(fileName)
-		let values = try? url.resourceValues(forKeys: [.fileSizeKey])
-		return Int64(values?.fileSize ?? 0)
-	}
+  /// The file may not exist.
+  func url(fileName: String) -> URL {
+    directory.appendingPathComponent(fileName)
+  }
 
-	/// Total bytes used by stored payloads. Read-only: never creates the
-	/// directory. Returns 0 when it does not exist yet.
-	static func totalBytes() -> Int64 {
-		guard let dir = directoryURL(create: false),
-			let contents = try? FileManager.default.contentsOfDirectory(
-				at: dir,
-				includingPropertiesForKeys: [.fileSizeKey]
-			)
-		else { return 0 }
+  func read(fileName: String) -> Data? {
+    guard ensureDirectory() else { return nil }
+    return try? Data(contentsOf: directory.appendingPathComponent(fileName))
+  }
 
-		var total: Int64 = 0
-		for url in contents {
-			total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
-		}
-		return total
-	}
+  /// Compares sizes first, so images that differ are almost never read.
+  func contentsEqual(fileName: String, _ data: Data) -> Bool {
+    guard fileSize(fileName: fileName) == Int64(data.count) else { return false }
+    let saved = try? Data(contentsOf: url(fileName: fileName), options: .mappedIfSafe)
+    return saved == data
+  }
 
-	/// Removes stored payloads that no clipboard/favorite item references
-	/// anymore. Files written at or after `cutoff` (when `referenced` was
-	/// captured) are kept: the snapshot cannot know about them.
-	static func sweep(keepingReferenced referenced: Set<String>, writtenBefore cutoff: Date) {
-		guard let dir = directory(),
-			let contents = try? FileManager.default.contentsOfDirectory(
-				at: dir,
-				includingPropertiesForKeys: [.contentModificationDateKey]
-			)
-		else { return }
+  /// 0 when the file is missing.
+  func fileSize(fileName: String) -> Int64 {
+    let fileURL = directory.appendingPathComponent(fileName)
+    let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
+    return Int64(values?.fileSize ?? 0)
+  }
 
-		for url in contents where isOrphan(url, referenced: referenced, cutoff: cutoff) {
-			try? FileManager.default.removeItem(at: url)
-		}
-	}
+  /// Never creates the folder.
+  func totalBytes() -> Int64 {
+    guard
+      let contents = try? FileManager.default.contentsOfDirectory(
+        at: directory,
+        includingPropertiesForKeys: [.fileSizeKey]
+      )
+    else { return 0 }
 
-	/// A payload whose date cannot be read is never treated as an orphan.
-	static func isOrphan(_ url: URL, referenced: Set<String>, cutoff: Date) -> Bool {
-		guard !referenced.contains(url.lastPathComponent),
-			let written = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-		else { return false }
-		return written < cutoff
-	}
+    var total: Int64 = 0
+    for url in contents {
+      total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0)
+    }
+    return total
+  }
+
+  /// Deletes images missing from `referenced`. Keeps files written at or after
+  /// `cutoff`, the time `referenced` was collected, because it can't list them.
+  func sweep(keepingReferenced referenced: Set<String>, writtenBefore cutoff: Date) {
+    guard ensureDirectory(),
+      let contents = try? FileManager.default.contentsOfDirectory(
+        at: directory,
+        includingPropertiesForKeys: [.contentModificationDateKey]
+      )
+    else { return }
+
+    for url in contents where Self.isOrphan(url, referenced: referenced, cutoff: cutoff) {
+      try? FileManager.default.removeItem(at: url)
+    }
+  }
+
+  /// A file whose date can't be read is never an orphan.
+  static func isOrphan(_ url: URL, referenced: Set<String>, cutoff: Date) -> Bool {
+    guard !referenced.contains(url.lastPathComponent),
+      let written = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    else { return false }
+    return written < cutoff
+  }
 }
