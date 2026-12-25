@@ -1,160 +1,48 @@
 <p align="center">
-  <img src="./assets/playstore.png" alt="PhulCopy Icon" width="120"/>
+  <img src="./assets/playstore.png" alt="Phulcopy icon" width="120"/>
 </p>
 
-# PhulCopy (ফুলকপি)
+# 🥦 Phulcopy (ফুলকপি)
 
-**PhulCopy** is a Healthy clipboard manager for macOS.
+Phulcopy is an open-source clipboard manager for the macOS menu bar. Search what you’ve copied, keep frequently used items in Favorites, and paste a previous clipping without leaving your active app.
 
 ## 🚀 Features
 
-* 📋 **Clipboard History**
-  Automatically tracks and stores copied text, images, and file paths.
+- 📋 **Clipboard history:** Search and reuse copied text, images, and files. History survives app restarts.
+- ⌨️ **Quick paste:** Press `Option+C` to open clipboard history at the pointer, select an item with the arrow keys, and press `Return` to paste it into the previous app. Change the shortcut in Preferences.
+- ⭐ **Favorites:** Keep clippings you use often in one place.
+- 🔑 **Password generator and authenticator:** Generate passwords and copy time-based one-time codes from the menu bar.
+- 🖍 **Customization:** Adjust window size, fonts, and appearance in Preferences.
 
-* **Global Shortcut**
-  Press `Option+C` to open a Phulcopy window at the mouse cursor, use the arrow keys to choose a clipping,
-  and press `Return` to paste it into the previously focused application. The shortcut is
-  customizable in Preferences.
+## 💾 Download and install
 
-* 🖍 **UI Customization**
-  Choose window size, font family, and text size (or auto-scale with the window) in Preferences.
+Phulcopy requires macOS 14 (Sonoma) or later.
 
-* 🌗 **Dark & Light Mode Support**
-  Adapts seamlessly to macOS appearance settings.
+1. Download `Phulcopy-<version>.dmg` from the [latest release](https://github.com/samiurprapon/Phulcopy/releases/latest).
+2. If you’re updating, quit Phulcopy from its menu bar icon.
+3. Open the DMG and drag **Phulcopy** into **Applications**. Choose **Replace** if prompted.
+4. Open Phulcopy from **Applications**. Click its icon in the menu bar to get started.
 
-* 🔎 **Searchable Clipboard**
-  Quickly find anything you’ve copied — even days ago.
+### ⚠️ First launch on macOS
 
-* 💾 **Persistent Memory**
-  Clipboard history survives restarts, so nothing is lost.
+Phulcopy is ad-hoc signed and isn’t notarized by Apple. If macOS blocks it, dismiss the alert, then open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm.
 
-* 🔐 **Privacy-First Design**
-  All data is stored locally. No tracking, no sync, no cloud.
+If you installed Phulcopy in **Applications** and prefer Terminal, run:
 
-## 💾 Download & Install
-
-The easiest way to get Phulcopy is the prebuilt release:
-
-1. Go to **[Latest Release](https://github.com/samiurprapon/Phulcopy/releases/latest)**.
-2. Download `Phulcopy-<version>.dmg` from the release assets.
-3. Open the DMG and drag **Phulcopy** into your **Applications** folder.
-4. Launch it — a clipboard icon appears in your menu bar.
-
-### ⚠️ Opening Phulcopy for the first time (Gatekeeper)
-
-The release DMG is **ad-hoc signed but not Apple-notarized**, so on first launch
-macOS warns that Phulcopy is "from an unidentified developer." The app is safe
-to run; this is expected for independent distribution. Pick **one** of:
-
-#### Option A — Finder (recommended for most users)
-
-1. In **Applications**, **right-click** `Phulcopy` → **Open**.
-2. In the dialog, confirm **Open**.
-3. One-time only — subsequent launches open normally.
-
-> Alternatively: double-click once, dismiss the warning, then open
-> **System Settings → Privacy & Security** and click **Open Anyway**.
-
-#### Option B — Terminal (power users / bulk installs)
-
-```bash
+```sh
 xattr -dr com.apple.quarantine /Applications/Phulcopy.app
 ```
 
-This strips the quarantine flag so no warning appears at all.
+## 🔒 Privacy and security
 
-> A future notarized build will remove this warning entirely.
+- **Clipboard history and Favorites are stored locally and are not encrypted.** This can include passwords you copy or generate. Use a dedicated password manager for important credentials.
+- **Generated passwords are saved to Favorites** when you copy them. Delete the entry if you don’t want to keep it.
+- **Authenticator accounts** are stored in the macOS Keychain.
+- **Private Mode** pauses clipboard capture. Phulcopy also skips items marked concealed or transient by the app that copied them.
+- Phulcopy does not track or sync your data. It contacts GitHub to check for or download updates, and verifies downloads against the SHA-256 published by GitHub.
 
-## 🛠 Tech Stack
+For private vulnerability reporting, see [SECURITY.md](SECURITY.md).
 
-* **Language:** Swift
-* **UI Framework:** SwiftUI
-* **Platform:** macOS (with AppKit integration)
-* **Deployment Target:** macOS 15.0 Sequoia+
+## 🤝 Contributing
 
-## 📦 Project Structure
-
-```sh
-PhulCopy/
-├── AppDelegate.swift             # App lifecycle handler
-├── PhulcopyApp.swift             # SwiftUI app entry point
-├── Assets.xcassets               # App icons, images, colors
-├── Models/                       # Clipboard data models
-├── Services/                     # Clipboard access and persistence
-├── Views/                        # SwiftUI views and UI components
-├── Helpers/                      # Utility functions
-├── Info.plist                    # App metadata and configuration
-├── *.entitlements                # macOS app sandbox capabilities
-```
-
-## 📦 Build & Run
-
-Clone and open in Xcode:
-
-```sh
-git clone https://github.com/samiurprapon/phulcopy.git
-cd phulcopy
-open Phulcopy.xcodeproj
-```
-
-Then press `Cmd + R` to build and run.
-
-## 📦 Exporting `.app` to `.dmg`
-
-You can create a `.dmg` installer from your compiled `.app` using the open-source tool `create-dmg`.
-
-### ✅ Step 1: Install `create-dmg`
-
-If you don’t already have it, install the tool globally using npm:
-
-```sh
-npm install -g create-dmg
-```
-
-> 💡 You need [Node.js](https://nodejs.org/) installed to run this.
-
----
-
-### ✅ Step 2: Build the `.app` in Xcode
-
-1. Open the project in Xcode.
-2. Select the **"Any Mac (Apple Silicon, Intel)"** build target.
-3. Press `Cmd + B` to build the app.
-4. Right-click the generated `.app` from **Products** → **Show in Finder**.
-5. Copy the `.app` to a clean output folder (e.g., `dist/` or your desktop).
-
----
-
-### ✅ Step 3: Generate `.dmg` File
-
-Use `create-dmg` in Terminal to generate a `.dmg`:
-
-```sh
-npx create-dmg ./Phulcopy.app ./
-```
-
-* `./Phulcopy.app` — path to your compiled `.app`
-* `./dist` — target directory where the `.dmg` will be created
-
-> You’ll get a `.dmg` file inside the `./dist` folder.
-
----
-
-### ✅ Step 4: Share or Distribute
-
-Once you have the `.dmg` file, you can:
-
-* Sign and notarize it (optional, for public release)
-* Upload it to your website, GitHub release, or distribute directly
-
-## 🙌 Acknowledgements
-
-* Named after the beloved vegetable — **ফুলকপি** — for no good reason. 🥦
-
-## 📸 Screenshots
-
-*(Add your screenshots here when available)*
-
-## 📃 License
-
-This project is licensed under the [Apache License 2.0](LICENSE).
+Bug reports and pull requests are welcome. See the [contributing guide](CONTRIBUTING.md) to build from source, run tests, or package a local DMG.

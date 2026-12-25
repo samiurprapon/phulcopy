@@ -15,33 +15,27 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Extract version from tag
         id: version
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION=${GITHUB_REF_NAME#v}
-          else
-            # Fallback for workflow_dispatch: read from Xcode project
-            VERSION=$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' Phulcopy.xcodeproj/project.pbxproj | head -1 | xargs)
-          fi
-          echo "Resolved version: $VERSION"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          VERSION=$(python3 -B scripts/benchmarks/report.py --version "$GITHUB_REF_NAME")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
 
       - name: Show Xcode version
         run: xcodebuild -version
 
       - name: Install Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: "26"
 
       - name: Install create-dmg
-        run: npm install -g create-dmg
+        run: npm install -g --allow-scripts=macos-alias --allow-scripts=fs-xattr create-dmg@8.1.0
 
       - name: Build the Xcode project
         run: |
@@ -62,81 +56,123 @@ jobs:
             exit 1
           fi
           echo "Found app at: $APP_PATH"
+          built_version=$(plutil -extract CFBundleShortVersionString raw "$APP_PATH/Contents/Info.plist")
+          if [[ "$built_version" != "$VERSION" ]]; then
+            echo "::error::Tag version $VERSION differs from built app version $built_version"
+            exit 1
+          fi
           cp -R "$APP_PATH" .
           ls -la Phulcopy.app
 
       - name: Ad-hoc sign app bundle
-        # Stamps an ad-hoc signature so the bundle is internally consistent
-        # and the hardened-runtime entitlements apply cleanly. This does NOT
+        # The build step runs with signing off, so entitlements (including the
+        # App Sandbox) only reach the app if they are passed here. This does NOT
         # notarize the app — Gatekeeper will still warn (see README guide).
         run: |
-          codesign --force --deep --options=runtime -s - Phulcopy.app
+          codesign --force --options=runtime \
+            --entitlements Phulcopy/PhulcopyRelease.entitlements \
+            -s - Phulcopy.app
           codesign -dv --verbose=4 Phulcopy.app
+
+      - name: Verify signature, sandbox and data migration
+        run: |
+          codesign --verify --strict Phulcopy.app
+          codesign -d --entitlements - --xml Phulcopy.app > signed-entitlements.plist
+          SANDBOXED=$(plutil -extract 'com\.apple\.security\.app-sandbox' raw signed-entitlements.plist)
+          if [ "$SANDBOXED" != "true" ]; then
+            echo "Error: Phulcopy.app is not sandboxed"
+            exit 1
+          fi
+          # Without this file, updating from 0.9.1 or older loses history.
+          plutil -lint Phulcopy.app/Contents/Resources/container-migration.plist
+
+      - name: Resolve previous stable release
+        id: baseline
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(python3 -B scripts/benchmarks/report.py --baseline "$GITHUB_REF_NAME" "$RUNNER_TEMP/baseline.json")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Generate changelog
         id: changelog
+        env:
+          PREV_TAG: ${{ steps.baseline.outputs.tag }}
+          BASELINE_STATUS: ${{ steps.baseline.outcome }}
         run: |
-          # Get the previous tag
-          PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-
-          if [ -z "$PREV_TAG" ]; then
-            # No previous tag, get all commits
-            CHANGELOG=$(git log --pretty=format:"- %s" --no-merges)
-          else
-            # Get commits since previous tag
-            CHANGELOG=$(git log ${PREV_TAG}..HEAD --pretty=format:"- %s" --no-merges)
+          range=HEAD
+          if [[ -n "$PREV_TAG" ]]; then
+            range="refs/tags/$PREV_TAG..HEAD"
           fi
+          delimiter=$(uuidgen)
+          {
+            echo "changelog<<$delimiter"
+            if [[ "$BASELINE_STATUS" != success ]]; then
+              echo "Previous release unavailable. See the commit history for details."
+            else
+              git log "$range" --pretty=format:"- %s" --no-merges
+              echo
+            fi
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
 
-          # Save changelog to file
-          echo "$CHANGELOG" > changelog.md
-
-          # Set as multiline output using heredoc delimiter
-          echo "changelog<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGELOG" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-
-          echo "Changelog generated:"
-          cat changelog.md
-
-      - name: Create DMG
+      - name: Create and verify LZMA-compressed DMG
         run: |
-          # create-dmg exits non-zero when codesigning fails, but the DMG is still created
-          create-dmg "Phulcopy.app" . || true
-          DMG_FILE=$(find . -maxdepth 1 -name "Phulcopy*.dmg" -print -quit)
-          if [ -z "$DMG_FILE" ]; then
-            echo "Error: DMG file was not created"
-            exit 1
+          create-dmg Phulcopy.app "$RUNNER_TEMP" --no-version-in-filename --no-code-sign
+          dmg="Phulcopy-${VERSION}.dmg"
+          hdiutil convert "$RUNNER_TEMP/Phulcopy.dmg" -format ULMO -o "$dmg"
+          hdiutil verify "$dmg"
+          ls -lh "$dmg"
+
+      - name: Compare against the previous stable release
+        id: benchmarks
+        if: steps.baseline.outputs.tag != ''
+        continue-on-error: true
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -B scripts/benchmarks/test_report.py
+          report="$RUNNER_TEMP/benchmarks.md"
+          python3 -B scripts/benchmarks/report.py "$GITHUB_REF_NAME" "Phulcopy-${VERSION}.dmg" Phulcopy.app \
+            "$RUNNER_TEMP/baseline.json" > "$report"
+          if [[ -s "$report" ]]; then
+            cat "$report" >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo 'notes<<END_BENCHMARKS'
+              cat "$report"
+              echo 'END_BENCHMARKS'
+            } >> "$GITHUB_OUTPUT"
           fi
-          echo "Generated DMG: $DMG_FILE"
-          mv "$DMG_FILE" "Phulcopy-${VERSION}.dmg"
-
-      - name: List DMG contents
-        run: |
-          ls -lh "Phulcopy-${VERSION}.dmg"
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           files: Phulcopy-${{ env.VERSION }}.dmg
           body: |
-            # Phulcopy ${{ env.VERSION }}
+            **[Download Phulcopy ${{ env.VERSION }} (.dmg)](https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/Phulcopy-${{ env.VERSION }}.dmg)**
 
-            ## Download
-            - **DMG Installer**: [Phulcopy-${{ env.VERSION }}.dmg](https://github.com/${{ github.repository }}/releases/download/v${{ env.VERSION }}/Phulcopy-${{ env.VERSION }}.dmg)
+            Requires macOS 14 (Sonoma) or later.
 
-            ## Installation
-            1. Download the DMG file
-            2. Open the DMG and drag Phulcopy to your Applications folder
-            3. Launch Phulcopy from Applications
-            4. Click on the Phulcopy icon in your menu bar to get started
+            ## Install or update
+
+            1. If you’re updating, quit Phulcopy from its menu bar icon.
+            2. Open the DMG and drag Phulcopy into **Applications**. Choose **Replace** if prompted.
+            3. Open Phulcopy from **Applications**, then click its icon in the menu bar.
+
+            > **Note: First launch on macOS**
+            >
+            > Phulcopy is ad-hoc signed and isn’t notarized by Apple. If macOS blocks it, dismiss the alert, then go to **System Settings → Privacy & Security**, click **Open Anyway**, and confirm.
+            >
+            > If you installed Phulcopy in **Applications** and prefer Terminal, run `xattr -dr com.apple.quarantine /Applications/Phulcopy.app`.
+            > See the [README](https://github.com/${{ github.repository }}#readme) for more details.
+
+            ${{ steps.benchmarks.outputs.notes }}
 
             ## What's Changed
 
             ${{ steps.changelog.outputs.changelog }}
-
-            ---
-
-            **Note**: This release is **ad-hoc signed but not Apple-notarized**, so macOS will show a Gatekeeper warning on first launch ("from an unidentified developer"). To open it, right-click the app and select **Open**, or run `xattr -dr com.apple.quarantine /Applications/Phulcopy.app` in Terminal. See the [README](https://github.com/${{ github.repository }}#readme) for full instructions.
           draft: false
           prerelease: false
           generate_release_notes: false
@@ -144,7 +180,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload DMG as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Phulcopy-${{ env.VERSION }}-dmg
           path: Phulcopy-${{ env.VERSION }}.dmg

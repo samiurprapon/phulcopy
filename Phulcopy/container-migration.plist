@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Releases up to 0.9.1 shipped without the App Sandbox. macOS applies this once, when it first creates the container. -->
+	<key>Move</key>
+	<array>
+		<string>${ApplicationSupport}/Phulcopy</string>
+	</array>
+</dict>
+</plist>
